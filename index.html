@@ -7,6 +7,17 @@
 <style>
   @font-face { font-family: "ChessFont"; src: url("chess.ttf"); }
   html, body { margin: 0; height: 100%; background: #312e2b; overflow: hidden; }
+  .hint {
+    position: fixed;
+    top: 12px;
+    left: 0;
+    right: 0;
+    margin: 0;
+    text-align: center;
+    color: #bab6b0;
+    font: 15px/1.4 system-ui, sans-serif;
+    pointer-events: none;
+  }
   textarea {
     box-sizing: border-box;
     display: block;
@@ -29,6 +40,7 @@
 </style>
 </head>
 <body>
+<p class="hint">Type moves like <b>e2e4</b>, <b>e2-e4</b> or <b>e2 e4</b>. Type a square to select it. Backspace undoes.</p>
 <label for="board" hidden>Board: type # to spawn a chessboard</label>
 <textarea id="board" spellcheck="false" placeholder="type #">#</textarea>
 </body>

@@ -1,6 +1,6 @@
 # ChessFont
 
-A font that plays chess. Type `#` and the font draws the starting chessboard. Then type moves as from-square and to-square with no spaces, like `#e2e4e7e5g1f3`, and the board updates as you type. Coordinates run along the edges, and the line under the board says whose turn it is. There is no JavaScript involved: it is all OpenType substitution rules (GSUB), with a colour table (COLR/CPAL) painting the squares and pieces.
+A font that plays chess. Type `#` and the font draws the starting chessboard. Then type moves as from-square and to-square, like `e2e4`, `e2-e4`, `e2 e4` or `e4xd5`, with spaces or commas between moves if you like, in upper or lower case. Typing a square outlines it, and the last move's squares stay tinted. Coordinates run along the edges, and the line under the board says whose turn it is. There is no JavaScript involved: it is all OpenType substitution rules (GSUB), with a colour table (COLR/CPAL) painting the squares and pieces.
 
 Illegal moves are refused: the board stays as it was, the turn does not pass, and the line under the board turns red. Castling (type the king's move, like `e1g1`) and promotion (pawns become queens) work.
 

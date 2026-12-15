@@ -36,9 +36,12 @@ class Font:
     def glyphs(self, text):
         return [self.order[info.codepoint] for info in self.buffer(text).glyph_infos]
 
-    def position(self, moves):
-        glyphs = self.glyphs("#" + "".join(moves))
-        return glyphs[-65:-1], glyphs[-1]
+    def position(self, moves, separator=""):
+        glyphs = self.glyphs("#" + separator.join(moves))
+        return [name.removesuffix(".hl") for name in glyphs[-65:-1]], glyphs[-1]
+
+    def highlighted(self, text):
+        return [name.split(".")[0] for name in self.glyphs(text)[-65:-1] if name.endswith(".hl")]
 
     def typing_is_unsafe_to_split(self, text):
         typed = [info for info in self.buffer(text).glyph_infos if info.cluster > 0]
@@ -96,6 +99,19 @@ def check(font):
     assert font.position(["e2e5", "e2e4"]) == (board_glyphs(played(["e2e4"])), "turn.b.show")
 
     assert font.typing_is_unsafe_to_split("#e2e4e7e")
+    assert font.typing_is_unsafe_to_split("# e2-e4, e7 e")
+
+    opening = ["e2e4", "e7e5", "g1f3"]
+    expected = (board_glyphs(played(opening)), "turn.b.show")
+    for text in ["# e2-e4, e7-e5, g1-f3", "#e2 e4 e7 e5 g1 f3 ", "#E2E4 E7E5 G1F3", "#e2-e4  e7e5,g1f3"]:
+        assert font.position([text[1:]]) == expected, text
+    assert font.position(["e2e4", "d7d5", "e4xd5"]) == (board_glyphs(played(["e2e4", "d7d5", "e4d5"])), "turn.b.show")
+
+    assert font.highlighted("#e2e4") == ["e4", "e2"]
+    assert font.highlighted("#e2e4e7e5") == ["e7", "e5"]
+    assert font.highlighted("#e2e5") == []
+    assert font.glyphs("#e2")[-1] == "sel.e2"
+    assert font.glyphs("#e2e4 g8")[-1] == "sel.g8"
 
 
 def test_font():

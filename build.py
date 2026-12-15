@@ -44,8 +44,10 @@ TURNS = [f"turn.{side}.{state}" for side in SIDES for state in ("show", "hide", 
 FRAME_MOVE, FRAME_HAND, FRAME_GEO, FRAME_OWN, FRAME_GATE, FRAME_FIRST_SLOT = range(6)
 FRAME_TURN = FRAME_FIRST_SLOT + 64
 FRAME_LENGTH = FRAME_TURN + 1
+SEPARATORS = {" ": "space", "-": "hyphen", ",": "comma", "x": "x"}
+MOVE_JOINERS = ["", "hyphen", "x", "space"]
 
-LIGHT_SQUARE, DARK_SQUARE, WHITE_PIECE, INK, SPEED_LINES, LABEL, WARNING = range(7)
+LIGHT_SQUARE, DARK_SQUARE, WHITE_PIECE, INK, SPEED_LINES, LABEL, WARNING, SELECTED, LAST_MOVE = range(9)
 PALETTE = [
     (0.94, 0.85, 0.71, 1.0),
     (0.71, 0.53, 0.39, 1.0),
@@ -54,6 +56,8 @@ PALETTE = [
     (0.0, 0.0, 0.0, 0.45),
     (0.91, 0.90, 0.88, 1.0),
     (0.96, 0.42, 0.38, 1.0),
+    (0.98, 0.80, 0.18, 1.0),
+    (0.97, 0.86, 0.25, 0.5),
 ]
 SVG_COLORS = {"#FFF": WHITE_PIECE, "#FFFFFF": WHITE_PIECE, "#000": INK, "#000000": INK, "URL(#SPEED-GRAD)": SPEED_LINES}
 
@@ -147,7 +151,7 @@ def glyph_class(names):
 
 
 def back_to_previous_board(offset, index):
-    return offset + 65 - index
+    return offset + FRAME_LENGTH - FRAME_FIRST_SLOT - index
 
 
 def back_to_this_board(offset, index):
@@ -207,11 +211,31 @@ def turn_glyphs(glyphs, lettering):
     return color_layers
 
 
-def features(squares_by_content, moves):
+def square_highlights(glyphs):
+    color_layers = {}
+    thickness = 22
+    for index, square in enumerate(SQUARES):
+        dx, dy = square_offset(index)
+        dx -= BOARD_ADVANCE
+        ring = TTGlyphPen(None)
+        for x, y, size, clockwise in ((dx, dy, SQUARE, True), (dx + thickness, dy + thickness, SQUARE - 2 * thickness, False)):
+            corners = [(x, y), (x, y + size), (x + size, y + size), (x + size, y)]
+            corners = corners if clockwise else corners[::-1]
+            ring.moveTo(corners[0])
+            for corner in corners[1:]:
+                ring.lineTo(corner)
+            ring.closePath()
+        glyphs[f"sel.{square}.ring"] = ring.glyph()
+        glyphs[f"sel.{square}"] = empty_glyph()
+        color_layers[f"sel.{square}"] = [(f"sel.{square}.ring", SELECTED)]
+    return color_layers
+
+
+def features(squares_by_content, highlighted_by_content, moves):
     lines = [
         "languagesystem DFLT dflt;",
         "languagesystem latn dflt;",
-        f"@SQUARES = {glyph_class(name for names in squares_by_content.values() for name in names)};",
+        f"@SQUARES = {glyph_class(name for by_content in (squares_by_content, highlighted_by_content) for names in by_content.values() for name in names)};",
         f"@MOVES = {glyph_class(move_glyph(o, t) for o, t in moves)};",
         f"@HANDS = {glyph_class(f'hand.{content}' for content in CONTENTS)};",
         "@GEOS = [geo.ok geo.no];",
@@ -224,14 +248,15 @@ def features(squares_by_content, moves):
     for side in SIDES:
         lines.append(f"@{side.upper()}_TO_MOVE = {glyph_class(t for t in TURNS if t.startswith(f'turn.{side}.'))};")
     for content in CONTENTS:
-        lines.append(f"@HOLDING_{content} = {glyph_class(squares_by_content[content])};")
+        lines.append(f"@HOLDING_{content} = {glyph_class(squares_by_content[content] + highlighted_by_content[content])};")
     for square in SQUARES:
         lines.append(f"@FROM_{square} = {glyph_class(move_glyph(o, t) for o, t in moves if o == square)};")
         lines.append(f"@TO_{square} = {glyph_class(move_glyph(o, t) for o, t in moves if t == square)};")
     for content in CONTENTS:
         lines.append(f"lookup SET_{content} {{ sub @SLOTS by {glyph_class(squares_by_content[content])}; }} SET_{content};")
+        lines.append(f"lookup MARK_{content} {{ sub @SLOTS by {glyph_class(highlighted_by_content[content])}; }} MARK_{content};")
         lines.append(f"lookup HOLD_{content} {{ sub hand by hand.{content}; }} HOLD_{content};")
-    lines += legality_classes(squares_by_content, moves)
+    lines += legality_classes({content: squares_by_content[content] + highlighted_by_content[content] for content in CONTENTS}, moves)
     for stage, verdicts in (("GATE", ("ok", "illegal")), ("GEO", ("ok", "no")), ("OWN", ("ok", "no"))):
         for verdict in verdicts:
             glyph = stage.lower()
@@ -239,15 +264,28 @@ def features(squares_by_content, moves):
     for turn in TURNS:
         lines.append(f"lookup SET_{turn.replace('.', '_')} {{ sub [turn turn.start] by {turn}; }} SET_{turn.replace('.', '_')};")
 
-    typed = glyph_class(char_glyph(c) for c in FILES + "12345678")
+    typed = glyph_class([char_glyph(c) for c in FILES + "12345678"] + list(SEPARATORS.values()))
+    lines.append(f"@SEPARATORS = {glyph_class(SEPARATORS.values())};")
     lines.append(f"lookup KEEP {{ sub {typed} by {typed}; }} KEEP;")
     lines.append(f"lookup chain_typing {{ sub [numbersign {typed[1:-1]}] {typed}' lookup KEEP; }} chain_typing;")
 
     lines.append("lookup read_moves useExtension {")
     for origin, target in moves:
-        letters = [char_glyph(c) for c in origin + target]
-        lines.append(f"  sub {' '.join(letters)} by {move_glyph(origin, target)};")
+        for joiner in MOVE_JOINERS:
+            letters = [char_glyph(c) for c in origin] + ([joiner] if joiner else []) + [char_glyph(c) for c in target]
+            lines.append(f"  sub {' '.join(letters)} by {move_glyph(origin, target)};")
     lines.append("} read_moves;")
+
+    for round_number in (1, 2):
+        lines.append(f"lookup absorb_separators_{round_number} useExtension {{")
+        for glyph in ["numbersign"] + [move_glyph(o, t) for o, t in moves]:
+            lines.append(f"  sub {glyph} @SEPARATORS by {glyph};")
+        lines.append(f"}} absorb_separators_{round_number};")
+
+    lines.append("lookup select_square {")
+    for square in SQUARES:
+        lines.append(f"  sub {char_glyph(square[0])} {char_glyph(square[1])} by sel.{square};")
+    lines.append("} select_square;")
 
     lines.append("lookup open_frames useExtension {")
     for origin, target in moves:
@@ -280,10 +318,10 @@ def features(squares_by_content, moves):
         hand = offset - FRAME_HAND
         move = offset - FRAME_MOVE
         context = backtrack(offset, {move: f"@FROM_{square}", gate: "gate.ok"})
-        rules.append(f"  sub {context} slot.{square}' lookup SET_empty;")
+        rules.append(f"  sub {context} slot.{square}' lookup MARK_empty;")
         for content in CONTENTS:
             context = backtrack(offset, {move: f"@TO_{square}", hand: f"hand.{content}", gate: "gate.ok"})
-            rules.append(f"  sub {context} slot.{square}' lookup SET_{content};")
+            rules.append(f"  sub {context} slot.{square}' lookup MARK_{content};")
     for content in CONTENTS:
         context = " ".join([f"@HOLDING_{content}"] + ["@ANY"] * (FRAME_LENGTH - 1))
         rules.append(f"  sub {context} @SLOTS' lookup SET_{content};")
@@ -304,7 +342,8 @@ def features(squares_by_content, moves):
     lines.append("} play_moves;")
 
     lines.append(
-        "feature liga { lookup chain_typing; lookup read_moves; lookup open_frames; lookup lay_boards; lookup play_moves; } liga;"
+        "feature liga { lookup chain_typing; lookup read_moves; lookup absorb_separators_1; lookup absorb_separators_2; "
+        "lookup select_square; lookup open_frames; lookup lay_boards; lookup play_moves; } liga;"
     )
     lines.append(f"feature kern {{ pos @HANDS -{BOARD_ADVANCE}; }} kern;")
     return "\n".join(lines) + "\n"
@@ -319,23 +358,31 @@ def build(path=OUTPUT):
         name = char_glyph(char)
         glyphs[name] = empty_glyph()
         cmap[ord(char)] = name
+        cmap[ord(char.upper())] = name
+    for char, name in SEPARATORS.items():
+        glyphs.setdefault(name, empty_glyph())
+        cmap[ord(char)] = name
+        cmap[ord(char.upper())] = name
 
     for content in CONTENTS[1:]:
         for layer, (_, d) in enumerate(piece_shapes(content)):
             glyphs[f"{content}.layer{layer}"] = draw_svg_path(d)
 
     squares_by_content = {content: [] for content in CONTENTS}
-    for content in CONTENTS:
-        for square in SQUARES:
-            name = f"{square}.{content}"
-            glyphs[name] = empty_glyph()
-            squares_by_content[content].append(name)
-            if square == "h1":
-                advances[name] = BOARD_ADVANCE
+    highlighted_by_content = {content: [] for content in CONTENTS}
+    for by_content, suffix in ((squares_by_content, ""), (highlighted_by_content, ".hl")):
+        for content in CONTENTS:
+            for square in SQUARES:
+                name = f"{square}.{content}{suffix}"
+                glyphs[name] = empty_glyph()
+                by_content[content].append(name)
+                if square == "h1":
+                    advances[name] = BOARD_ADVANCE
     verdict_glyphs = ["geo.ok", "geo.no", "own.ok", "own.no", "gate.ok", "gate.illegal"]
     for name in [f"hand.{content}" for content in CONTENTS] + verdict_glyphs:
         glyphs[name] = empty_glyph()
     color_layers = turn_glyphs(glyphs, lettering)
+    color_layers.update(square_highlights(glyphs))
     moves = [(origin, target) for origin in SQUARES for target in SQUARES if origin != target]
     for origin, target in moves:
         glyphs[move_glyph(origin, target)] = empty_glyph()
@@ -351,15 +398,18 @@ def build(path=OUTPUT):
             if background not in glyphs:
                 glyphs[background] = draw_rect(dx, dy, SQUARE)
             name = f"{square}.{content}"
-            layers = [(background, DARK_SQUARE if is_dark(index) else LIGHT_SQUARE)]
-            if square in coordinate_layers:
-                layers.append(coordinate_layers[square])
+            tint = f"{square}.tint"
+            if tint not in glyphs:
+                glyphs[tint] = draw_rect(dx, dy, SQUARE)
+            under = [(background, DARK_SQUARE if is_dark(index) else LIGHT_SQUARE)]
+            over = [coordinate_layers[square]] if square in coordinate_layers else []
             if content != "empty":
                 for layer, (colour, _) in enumerate(piece_shapes(content)):
                     placed = f"{name}.{layer}"
                     glyphs[placed] = shifted_copy(glyphs, f"{content}.layer{layer}", dx, dy)
-                    layers.append((placed, colour))
-            color_layers[name] = layers
+                    over.append((placed, colour))
+            color_layers[name] = under + over
+            color_layers[f"{name}.hl"] = under + [(tint, LAST_MOVE)] + over
 
     for name in glyphs:
         advances.setdefault(name, 0)
@@ -389,7 +439,7 @@ def build(path=OUTPUT):
     fb.setupPost()
     fb.setupCOLR(color_layers, version=0)
     fb.setupCPAL([PALETTE])
-    fb.addOpenTypeFeatures(features(squares_by_content, moves))
+    fb.addOpenTypeFeatures(features(squares_by_content, highlighted_by_content, moves))
     fb.save(path)
     return path
 
