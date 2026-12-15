@@ -44,18 +44,25 @@ def shape(font_path, text):
 
 
 def browsers_must_reshape_typed_characters(font_path):
-    typing_in_progress = shaped_buffer(font_path, "#e2e4e7e").glyph_infos[64:]
-    return all(info.flags & hb.GlyphFlags.UNSAFE_TO_BREAK for info in typing_in_progress)
+    typed_after_hash = [info for info in shaped_buffer(font_path, "#e2e4e7e").glyph_infos if info.cluster > 0]
+    return all(info.flags & hb.GlyphFlags.UNSAFE_TO_BREAK for info in typed_after_hash)
 
 
 def final_board(font_path, moves):
-    return shape(font_path, "#" + "".join(moves))[-64:]
+    return shape(font_path, "#" + "".join(moves))[-65:-1]
+
+
+def turn_shown(font_path, moves):
+    return shape(font_path, "#" + "".join(moves))[-1]
 
 
 def test_font():
     with tempfile.TemporaryDirectory() as tmp:
         path = build(Path(tmp) / "chess.ttf")
-        assert shape(path, "#") == replay([])
+        assert shape(path, "#") == replay([]) + ["turn.w.show"]
+        assert turn_shown(path, ["e2e4"]) == "turn.b.show"
+        assert turn_shown(path, ["e2e4", "e7e5"]) == "turn.w.show"
+        assert "turn.b.show" not in shape(path, "#e2e4e7e5")
 
         italian = ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"]
         assert final_board(path, italian) == replay(italian)

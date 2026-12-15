@@ -6,15 +6,20 @@ from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.svgLib.path import parse_path
+from fontTools.ttLib import TTFont
 from picosvg.svg import SVG
+
+from legality import gate_rules
 
 SQUARE = 250
 BOARD = SQUARE * 8
 BOARD_ADVANCE = BOARD + SQUARE // 2
+ASCENT, DESCENT = BOARD + 100, -400
 SVG_SIZE = 45
 RULES_PER_SUBTABLE = 8
 HERE = Path(__file__).parent
 PIECES_DIR = HERE / "pieces-svg"
+LABEL_FONT = HERE / "fonts" / "DejaVuSans-Bold.ttf"
 OUTPUT = HERE / "chess.ttf"
 
 START_POSITION = [
@@ -31,16 +36,24 @@ START_POSITION = [
 FILES = "abcdefgh"
 RANK_GLYPHS = ["one", "two", "three", "four", "five", "six", "seven", "eight"]
 SQUARES = [f"{FILES[index % 8]}{8 - index // 8}" for index in range(64)]
-PIECE_FILES = {"K": "rknight", "Q": "nrking", "R": "rook4", "B": "bishop", "N": "nightrd", "P": "pawn"}
+PIECE_FILES = {"K": "rknight", "Q": "amazon", "R": "rook4", "B": "grassh", "N": "nightrd", "P": "pawn"}
 CONTENTS = ["empty"] + [colour + piece for colour in "wb" for piece in "PNBRQK"]
+SIDES = {"w": "White", "b": "Black"}
+TURNS = [f"turn.{side}.{state}" for side in SIDES for state in ("show", "hide", "illegal")]
 
-LIGHT_SQUARE, DARK_SQUARE, WHITE_PIECE, INK, SPEED_LINES = range(5)
+FRAME_MOVE, FRAME_HAND, FRAME_GATE, FRAME_FIRST_SLOT = 0, 1, 2, 3
+FRAME_TURN = FRAME_FIRST_SLOT + 64
+FRAME_LENGTH = FRAME_TURN + 1
+
+LIGHT_SQUARE, DARK_SQUARE, WHITE_PIECE, INK, SPEED_LINES, LABEL, WARNING = range(7)
 PALETTE = [
     (0.94, 0.85, 0.71, 1.0),
     (0.71, 0.53, 0.39, 1.0),
     (1.0, 1.0, 1.0, 1.0),
     (0.0, 0.0, 0.0, 1.0),
     (0.0, 0.0, 0.0, 0.45),
+    (0.91, 0.90, 0.88, 1.0),
+    (0.96, 0.42, 0.38, 1.0),
 ]
 SVG_COLORS = {"#FFF": WHITE_PIECE, "#FFFFFF": WHITE_PIECE, "#000": INK, "#000000": INK, "URL(#SPEED-GRAD)": SPEED_LINES}
 
@@ -70,14 +83,37 @@ def draw_rect(dx, dy, size):
     return pen.glyph()
 
 
-def shifted_copy(glyphs, glyph_name, dx, dy):
+def shifted_copy(glyphs, glyph_name, dx, dy, scale=1):
     pen = TTGlyphPen(glyphs)
-    pen.addComponent(glyph_name, (1, 0, 0, 1, dx, dy))
+    pen.addComponent(glyph_name, (scale, 0, 0, scale, dx, dy))
     return pen.glyph()
 
 
 def empty_glyph():
     return TTGlyphPen(None).glyph()
+
+
+class Lettering:
+    def __init__(self, path):
+        self.font = TTFont(path)
+        self.glyph_set = self.font.getGlyphSet()
+        self.cmap = self.font.getBestCmap()
+        self.metrics = self.font["hmtx"].metrics
+        self.cap_height = self.font["glyf"][self.cmap[ord("H")]].yMax
+
+    def width(self, text, size):
+        scale = size / self.cap_height
+        return sum(self.metrics[self.cmap[ord(char)]][0] for char in text) * scale
+
+    def draw(self, pieces):
+        pen = TTGlyphPen(None)
+        for text, x, y, size in pieces:
+            scale = size / self.cap_height
+            for char in text:
+                name = self.cmap[ord(char)]
+                self.glyph_set[name].draw(TransformPen(pen, (scale, 0, 0, scale, x, y)))
+                x += self.metrics[name][0] * scale
+        return pen.glyph()
 
 
 def square_offset(index):
@@ -110,6 +146,67 @@ def glyph_class(names):
     return "[" + " ".join(names) + "]"
 
 
+def back_to_previous_board(offset, index):
+    return offset + 65 - index
+
+
+def back_to_this_board(offset, index):
+    return offset - (FRAME_FIRST_SLOT + index)
+
+
+FRAME_KINDS = ["@MOVES", "@HANDS", "@GATES"] + ["@SQUARES"] * 64 + ["@TURNS"]
+
+
+def backtrack(offset, known):
+    return " ".join(
+        known.get(distance, FRAME_KINDS[(offset - distance) % FRAME_LENGTH]) for distance in range(max(known), 0, -1)
+    )
+
+
+def coordinate_glyphs(lettering):
+    glyphs, layers = {}, {}
+    size = 46
+    for index, square in enumerate(SQUARES):
+        dx, dy = square_offset(index)
+        pieces = []
+        if square[1] == "1":
+            pieces.append((square[0], dx + SQUARE - 14 - lettering.width(square[0], size), dy + 12, size))
+        if square[0] == "a":
+            pieces.append((square[1], dx + 12, dy + SQUARE - 12 - size, size))
+        if pieces:
+            name = f"{square}.coord"
+            glyphs[name] = lettering.draw(pieces)
+            layers[square] = (name, LIGHT_SQUARE if is_dark(index) else DARK_SQUARE)
+    return glyphs, layers
+
+
+def draw_disc(cx, cy, r):
+    pen = TTGlyphPen(None)
+    d = f"M{cx - r},{cy} A{r},{r} 0 1 0 {cx + r},{cy} A{r},{r} 0 1 0 {cx - r},{cy} Z"
+    parse_path(d, Cu2QuPen(pen, max_err=1.0))
+    return pen.glyph()
+
+
+def turn_glyphs(glyphs, lettering):
+    left, baseline, size = -BOARD_ADVANCE, -270, 110
+    badge = 95
+    glyphs["turn.badge"] = draw_disc(left + badge, baseline + size / 2, badge)
+    color_layers = {}
+    for side, label in SIDES.items():
+        pawn_layers = [("turn.badge", LABEL)]
+        for layer, (colour, _) in enumerate(piece_shapes(f"{side}P")):
+            name = f"turn.{side}.pawn{layer}"
+            glyphs[name] = shifted_copy(glyphs, f"{side}P.layer{layer}", left + badge - SQUARE * 0.35, baseline + size / 2 - SQUARE * 0.37, scale=0.7)
+            pawn_layers.append((name, colour))
+        for state, text, colour in (("show", f"{label} to move", LABEL), ("illegal", f"Illegal move – {label.lower()} to move", WARNING)):
+            text_name = f"turn.{side}.{state}.text"
+            glyphs[text_name] = lettering.draw([(text, left + 2 * badge + 50, baseline, size)])
+            glyphs[f"turn.{side}.{state}"] = empty_glyph()
+            color_layers[f"turn.{side}.{state}"] = pawn_layers + [(text_name, colour)]
+        glyphs[f"turn.{side}.hide"] = empty_glyph()
+    return color_layers
+
+
 def features(squares_by_content, moves):
     lines = [
         "languagesystem DFLT dflt;",
@@ -117,9 +214,13 @@ def features(squares_by_content, moves):
         f"@SQUARES = {glyph_class(name for names in squares_by_content.values() for name in names)};",
         f"@MOVES = {glyph_class(move_glyph(o, t) for o, t in moves)};",
         f"@HANDS = {glyph_class(f'hand.{content}' for content in CONTENTS)};",
+        "@GATES = [gate.ok gate.illegal];",
+        f"@TURNS = {glyph_class(TURNS)};",
         f"@SLOTS = {glyph_class(f'slot.{square}' for square in SQUARES)};",
-        "@ANY = [@SQUARES @HANDS @MOVES];",
+        "@ANY = [@SQUARES @HANDS @GATES @TURNS @MOVES];",
     ]
+    for side in SIDES:
+        lines.append(f"@{side.upper()}_TO_MOVE = {glyph_class(t for t in TURNS if t.startswith(f'turn.{side}.'))};")
     for content in CONTENTS:
         lines.append(f"@HOLDING_{content} = {glyph_class(squares_by_content[content])};")
     for square in SQUARES:
@@ -128,6 +229,10 @@ def features(squares_by_content, moves):
     for content in CONTENTS:
         lines.append(f"lookup SET_{content} {{ sub @SLOTS by {glyph_class(squares_by_content[content])}; }} SET_{content};")
         lines.append(f"lookup HOLD_{content} {{ sub hand by hand.{content}; }} HOLD_{content};")
+    for verdict in ("ok", "illegal"):
+        lines.append(f"lookup GATE_{verdict} {{ sub gate by gate.{verdict}; }} GATE_{verdict};")
+    for turn in TURNS:
+        lines.append(f"lookup SET_{turn.replace('.', '_')} {{ sub [turn turn.start] by {turn}; }} SET_{turn.replace('.', '_')};")
 
     typed = glyph_class(char_glyph(c) for c in FILES + "12345678")
     lines.append(f"lookup KEEP {{ sub {typed} by {typed}; }} KEEP;")
@@ -145,35 +250,56 @@ def features(squares_by_content, moves):
     lines.append("} open_frames;")
 
     lines.append("lookup lay_boards {")
-    lines.append(f"  sub numbersign by {' '.join(start_glyphs())};")
-    lines.append(f"  sub frame by hand {' '.join(f'slot.{square}' for square in SQUARES)};")
+    lines.append(f"  sub numbersign by {' '.join(start_glyphs())} turn.start;")
+    lines.append(f"  sub frame by hand gate {' '.join(f'slot.{square}' for square in SQUARES)} turn;")
     lines.append("} lay_boards;")
 
-    lines.append("lookup play_moves useExtension {")
     rules = []
     for index, square in enumerate(SQUARES):
-        rest_of_previous_board = " ".join(["@SQUARES"] * (63 - index))
         for content in CONTENTS:
-            rules.append(f"  sub @HOLDING_{content} {rest_of_previous_board} @FROM_{square} hand' lookup HOLD_{content};")
+            context = backtrack(FRAME_HAND, {1: f"@FROM_{square}", back_to_previous_board(FRAME_HAND, index): f"@HOLDING_{content}"})
+            rules.append(f"  sub {context} hand' lookup HOLD_{content};")
+
+    rules += gate_rules(FRAME_GATE, back_to_previous_board, backtrack)
+
     for index, square in enumerate(SQUARES):
-        current_board = " ".join(["@SQUARES"] * index)
-        rules.append(f"  sub @FROM_{square} @HANDS {current_board} slot.{square}' lookup SET_empty;")
+        offset = FRAME_FIRST_SLOT + index
+        gate = offset - FRAME_GATE
+        hand = offset - FRAME_HAND
+        move = offset - FRAME_MOVE
+        context = backtrack(offset, {move: f"@FROM_{square}", gate: "gate.ok"})
+        rules.append(f"  sub {context} slot.{square}' lookup SET_empty;")
         for content in CONTENTS:
-            rules.append(f"  sub @TO_{square} hand.{content} {current_board} slot.{square}' lookup SET_{content};")
-    same_square_one_board_back = " ".join(["@ANY"] * 65)
+            context = backtrack(offset, {move: f"@TO_{square}", hand: f"hand.{content}", gate: "gate.ok"})
+            rules.append(f"  sub {context} slot.{square}' lookup SET_{content};")
     for content in CONTENTS:
-        rules.append(f"  sub @HOLDING_{content} {same_square_one_board_back} @SLOTS' lookup SET_{content};")
+        context = " ".join([f"@HOLDING_{content}"] + ["@ANY"] * (FRAME_LENGTH - 1))
+        rules.append(f"  sub {context} @SLOTS' lookup SET_{content};")
+
+    rules.append("  sub turn.start' lookup SET_turn_w_hide @MOVES;")
+    rules.append("  sub turn.start' lookup SET_turn_w_show;")
+    gate = FRAME_TURN - FRAME_GATE
+    for side, other in (("w", "b"), ("b", "w")):
+        for verdict, then_side, shown in (("illegal", side, "illegal"), ("ok", other, "show")):
+            context = backtrack(FRAME_TURN, {FRAME_LENGTH: f"@{side.upper()}_TO_MOVE", gate: f"gate.{verdict}"})
+            rules.append(f"  sub {context} turn' lookup SET_turn_{then_side}_hide @MOVES;")
+            rules.append(f"  sub {context} turn' lookup SET_turn_{then_side}_{shown};")
+
+    lines.append("lookup play_moves useExtension {")
     for start in range(0, len(rules), RULES_PER_SUBTABLE):
         lines.extend(rules[start : start + RULES_PER_SUBTABLE])
         lines.append("  subtable;")
     lines.append("} play_moves;")
 
-    lines.append("feature liga { lookup chain_typing; lookup read_moves; lookup open_frames; lookup lay_boards; lookup play_moves; } liga;")
+    lines.append(
+        "feature liga { lookup chain_typing; lookup read_moves; lookup open_frames; lookup lay_boards; lookup play_moves; } liga;"
+    )
     lines.append(f"feature kern {{ pos @HANDS -{BOARD_ADVANCE}; }} kern;")
     return "\n".join(lines) + "\n"
 
 
 def build(path=OUTPUT):
+    lettering = Lettering(LABEL_FONT)
     glyphs = {".notdef": empty_glyph(), "space": empty_glyph(), "numbersign": empty_glyph()}
     advances = {".notdef": 500, "space": 500}
     cmap = {0x20: "space", 0x23: "numbersign"}
@@ -186,7 +312,6 @@ def build(path=OUTPUT):
         for layer, (_, d) in enumerate(piece_shapes(content)):
             glyphs[f"{content}.layer{layer}"] = draw_svg_path(d)
 
-    color_layers = {}
     squares_by_content = {content: [] for content in CONTENTS}
     for content in CONTENTS:
         for square in SQUARES:
@@ -195,14 +320,17 @@ def build(path=OUTPUT):
             squares_by_content[content].append(name)
             if square == "h1":
                 advances[name] = BOARD_ADVANCE
-    for name in [f"hand.{content}" for content in CONTENTS]:
+    for name in [f"hand.{content}" for content in CONTENTS] + ["gate.ok", "gate.illegal"]:
         glyphs[name] = empty_glyph()
+    color_layers = turn_glyphs(glyphs, lettering)
     moves = [(origin, target) for origin in SQUARES for target in SQUARES if origin != target]
     for origin, target in moves:
         glyphs[move_glyph(origin, target)] = empty_glyph()
-    for name in ["frame", "hand"] + [f"slot.{square}" for square in SQUARES]:
+    for name in ["frame", "hand", "gate", "turn", "turn.start"] + [f"slot.{square}" for square in SQUARES]:
         glyphs[name] = empty_glyph()
 
+    coordinates, coordinate_layers = coordinate_glyphs(lettering)
+    glyphs.update(coordinates)
     for content in CONTENTS:
         for index, square in enumerate(SQUARES):
             dx, dy = square_offset(index)
@@ -211,6 +339,8 @@ def build(path=OUTPUT):
                 glyphs[background] = draw_rect(dx, dy, SQUARE)
             name = f"{square}.{content}"
             layers = [(background, DARK_SQUARE if is_dark(index) else LIGHT_SQUARE)]
+            if square in coordinate_layers:
+                layers.append(coordinate_layers[square])
             if content != "empty":
                 for layer, (colour, _) in enumerate(piece_shapes(content)):
                     placed = f"{name}.{layer}"
@@ -232,15 +362,14 @@ def build(path=OUTPUT):
         glyph.recalcBounds(glyf)
         metrics[name] = (advance, getattr(glyph, "xMin", 0))
     fb.setupHorizontalMetrics(metrics)
-    ascent, descent = BOARD + 100, -100
-    fb.setupHorizontalHeader(ascent=ascent, descent=descent)
+    fb.setupHorizontalHeader(ascent=ASCENT, descent=DESCENT)
     fb.setupNameTable({"familyName": "ChessFont", "styleName": "Regular"})
     fb.setupOS2(
-        sTypoAscender=ascent,
-        sTypoDescender=descent,
+        sTypoAscender=ASCENT,
+        sTypoDescender=DESCENT,
         sTypoLineGap=0,
-        usWinAscent=ascent,
-        usWinDescent=-descent,
+        usWinAscent=ASCENT,
+        usWinDescent=-DESCENT,
         fsSelection=0x40 | 0x80,
         version=4,
     )

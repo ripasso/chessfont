@@ -1,6 +1,6 @@
 # ChessFont
 
-A font that plays chess. Type `#` and the font draws the starting chessboard. Then type moves as from-square and to-square with no spaces, like `#e2e4e7e5g1f3`, and the board updates as you type. There is no JavaScript involved: it is all OpenType substitution rules (GSUB), with a colour table (COLR/CPAL) painting the squares and pieces.
+A font that plays chess. Type `#` and the font draws the starting chessboard. Then type moves as from-square and to-square with no spaces, like `#e2e4e7e5g1f3`, and the board updates as you type. Coordinates run along the edges, and the line under the board says whose turn it is. There is no JavaScript involved: it is all OpenType substitution rules (GSUB), with a colour table (COLR/CPAL) painting the squares and pieces.
 
 Moves are not checked for legality yet. The plan is to add that, then have the font pick its own reply move.
 
@@ -27,4 +27,7 @@ Open http://localhost:8765 and type `#` in the box.
 
 ## Credits
 
+
 Chess piece artwork by Uray M. János, from [greenchess.net](https://greenchess.net), based on the Wikipedia chess pieces by Cburnett. It is licensed under Creative Commons Attribution-ShareAlike. The original SVGs are in `pieces-svg/`. `build.py` converts them into the font's glyphs, so the piece outlines inside `chess.ttf` are covered by the same licence.
+
+Coordinate and turn lettering is drawn from DejaVu Sans Bold (Bitstream Vera licence with DejaVu changes in the public domain). The font file and its licence are in `fonts/`.
