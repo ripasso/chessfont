@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChessFont</title>
+<style>
+  @font-face { font-family: "ChessFont"; src: url("chess.ttf"); }
+  body { font-family: system-ui, sans-serif; margin: 2rem; }
+  textarea {
+    font-family: "ChessFont", monospace;
+    font-size: 120px;
+    line-height: 2.3;
+    width: 100%;
+    height: 320px;
+    border: 1px solid #ccc;
+  }
+</style>
+</head>
+<body>
+<p>Type <code>#</code> in the box. The font itself draws the board. There is no JavaScript on this page.</p>
+<label for="board" hidden>Board</label>
+<textarea id="board" spellcheck="false">#</textarea>
+</body>
+</html>
