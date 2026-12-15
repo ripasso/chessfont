@@ -26,16 +26,17 @@ START_POSITION = [
     "RNBQKBNR",
 ]
 
-PIECE_FILES = {"K": "king", "Q": "queen", "R": "rook", "B": "bishop", "N": "knight", "P": "pawn"}
+PIECE_FILES = {"K": "rknight", "Q": "nrking", "R": "rook4", "B": "bishop", "N": "nightrd", "P": "pawn"}
 
-LIGHT_SQUARE, DARK_SQUARE, WHITE_PIECE, INK = range(4)
+LIGHT_SQUARE, DARK_SQUARE, WHITE_PIECE, INK, SPEED_LINES = range(5)
 PALETTE = [
     (0.94, 0.85, 0.71, 1.0),
     (0.71, 0.53, 0.39, 1.0),
     (1.0, 1.0, 1.0, 1.0),
     (0.0, 0.0, 0.0, 1.0),
+    (0.0, 0.0, 0.0, 0.45),
 ]
-SVG_COLORS = {"#FFF": WHITE_PIECE, "#FFFFFF": WHITE_PIECE, "#000": INK, "#000000": INK}
+SVG_COLORS = {"#FFF": WHITE_PIECE, "#FFFFFF": WHITE_PIECE, "#000": INK, "#000000": INK, "URL(#SPEED-GRAD)": SPEED_LINES}
 
 
 @lru_cache(maxsize=None)

@@ -6,20 +6,30 @@
 <title>ChessFont</title>
 <style>
   @font-face { font-family: "ChessFont"; src: url("chess.ttf"); }
-  body { font-family: system-ui, sans-serif; margin: 2rem; }
+  html, body { margin: 0; height: 100%; background: #312e2b; overflow: hidden; }
   textarea {
+    box-sizing: border-box;
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    resize: none;
+    background: transparent;
+    color: #fff;
+    caret-color: #fff;
     font-family: "ChessFont", monospace;
-    font-size: 120px;
-    line-height: 2.3;
-    width: 100%;
-    height: 320px;
-    border: 1px solid #ccc;
+    font-size: min(47vw, 45vh);
+    line-height: 2.2;
+    text-align: center;
+    overflow: hidden;
   }
 </style>
 </head>
 <body>
-<p>Type <code>#</code> in the box. The font itself draws the board. There is no JavaScript on this page.</p>
-<label for="board" hidden>Board</label>
-<textarea id="board" spellcheck="false">#</textarea>
+<label for="board" hidden>Board: type # to spawn a chessboard</label>
+<textarea id="board" spellcheck="false" placeholder="type #">#</textarea>
 </body>
 </html>
