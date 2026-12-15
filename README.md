@@ -2,13 +2,15 @@
 
 A font that plays chess. Type `#` and the font draws the starting chessboard. Then type moves as from-square and to-square with no spaces, like `#e2e4e7e5g1f3`, and the board updates as you type. Coordinates run along the edges, and the line under the board says whose turn it is. There is no JavaScript involved: it is all OpenType substitution rules (GSUB), with a colour table (COLR/CPAL) painting the squares and pieces.
 
-Moves are not checked for legality yet. The plan is to add that, then have the font pick its own reply move.
+Illegal moves are refused: the board stays as it was, the turn does not pass, and the line under the board turns red. Castling (type the king's move, like `e1g1`) and promotion (pawns become queens) work.
+
+Not handled yet: the font does not stop you leaving your own king in check, castling only checks that the king, rook and path are in place (not whether they moved earlier), and en passant is not supported. After that, the next step is having the font pick its own reply move.
 
 ## How moves work
 
 1. A ligature turns the four characters `e 2 e 4` into one move glyph.
-2. Each move glyph expands into a blank board: a "hand" glyph plus 64 empty slots.
-3. One left-to-right pass fills each blank board from the one before it. The hand picks up the piece on the from-square, the from-square becomes empty, the to-square takes what the hand holds, and every other square copies the same square on the previous board, which is always exactly 66 glyphs back.
+2. Each move glyph expands into a blank board: a "hand" glyph, three verdict glyphs, 64 empty slots and a turn glyph.
+3. One left-to-right pass fills each blank board from the one before it. First a gate decides whether the move is legal: the piece has to belong to the side to move, the move has to fit the piece's shape with a clear path, and the target cannot hold one of your own pieces. Every one of those checks is a pattern at a fixed distance, because the board always sits at the same place in the text. Then the hand picks up the piece on the from-square, the from-square becomes empty, the to-square takes what the hand holds, and every other square copies the same square on the previous board, which is always exactly 70 glyphs back. An illegal move copies the whole previous board.
 4. A positioning rule draws every board in the same spot, so the newest board covers the older ones.
 
 Browsers reshape only the end of a line when you type, so a rule links each typed character to the one before it. That marks the text as unsafe to split and makes the browser reshape the whole line, previous boards included.

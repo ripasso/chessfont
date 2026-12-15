@@ -9,7 +9,7 @@ from fontTools.svgLib.path import parse_path
 from fontTools.ttLib import TTFont
 from picosvg.svg import SVG
 
-from legality import gate_rules
+from legality import castling_slot_rules, geometry_rules, hand_promotion_rules, legality_classes, ownership_rules
 
 SQUARE = 250
 BOARD = SQUARE * 8
@@ -41,7 +41,7 @@ CONTENTS = ["empty"] + [colour + piece for colour in "wb" for piece in "PNBRQK"]
 SIDES = {"w": "White", "b": "Black"}
 TURNS = [f"turn.{side}.{state}" for side in SIDES for state in ("show", "hide", "illegal")]
 
-FRAME_MOVE, FRAME_HAND, FRAME_GATE, FRAME_FIRST_SLOT = 0, 1, 2, 3
+FRAME_MOVE, FRAME_HAND, FRAME_GEO, FRAME_OWN, FRAME_GATE, FRAME_FIRST_SLOT = range(6)
 FRAME_TURN = FRAME_FIRST_SLOT + 64
 FRAME_LENGTH = FRAME_TURN + 1
 
@@ -154,7 +154,7 @@ def back_to_this_board(offset, index):
     return offset - (FRAME_FIRST_SLOT + index)
 
 
-FRAME_KINDS = ["@MOVES", "@HANDS", "@GATES"] + ["@SQUARES"] * 64 + ["@TURNS"]
+FRAME_KINDS = ["@MOVES", "@HANDS", "@GEOS", "@OWNS", "@GATES"] + ["@SQUARES"] * 64 + ["@TURNS"]
 
 
 def backtrack(offset, known):
@@ -198,7 +198,7 @@ def turn_glyphs(glyphs, lettering):
             name = f"turn.{side}.pawn{layer}"
             glyphs[name] = shifted_copy(glyphs, f"{side}P.layer{layer}", left + badge - SQUARE * 0.35, baseline + size / 2 - SQUARE * 0.37, scale=0.7)
             pawn_layers.append((name, colour))
-        for state, text, colour in (("show", f"{label} to move", LABEL), ("illegal", f"Illegal move – {label.lower()} to move", WARNING)):
+        for state, text, colour in (("show", f"{label} to move", LABEL), ("illegal", "Illegal move – try again", WARNING)):
             text_name = f"turn.{side}.{state}.text"
             glyphs[text_name] = lettering.draw([(text, left + 2 * badge + 50, baseline, size)])
             glyphs[f"turn.{side}.{state}"] = empty_glyph()
@@ -214,10 +214,12 @@ def features(squares_by_content, moves):
         f"@SQUARES = {glyph_class(name for names in squares_by_content.values() for name in names)};",
         f"@MOVES = {glyph_class(move_glyph(o, t) for o, t in moves)};",
         f"@HANDS = {glyph_class(f'hand.{content}' for content in CONTENTS)};",
+        "@GEOS = [geo.ok geo.no];",
+        "@OWNS = [own.ok own.no];",
         "@GATES = [gate.ok gate.illegal];",
         f"@TURNS = {glyph_class(TURNS)};",
         f"@SLOTS = {glyph_class(f'slot.{square}' for square in SQUARES)};",
-        "@ANY = [@SQUARES @HANDS @GATES @TURNS @MOVES];",
+        "@ANY = [@SQUARES @HANDS @GEOS @OWNS @GATES @TURNS @MOVES];",
     ]
     for side in SIDES:
         lines.append(f"@{side.upper()}_TO_MOVE = {glyph_class(t for t in TURNS if t.startswith(f'turn.{side}.'))};")
@@ -229,8 +231,11 @@ def features(squares_by_content, moves):
     for content in CONTENTS:
         lines.append(f"lookup SET_{content} {{ sub @SLOTS by {glyph_class(squares_by_content[content])}; }} SET_{content};")
         lines.append(f"lookup HOLD_{content} {{ sub hand by hand.{content}; }} HOLD_{content};")
-    for verdict in ("ok", "illegal"):
-        lines.append(f"lookup GATE_{verdict} {{ sub gate by gate.{verdict}; }} GATE_{verdict};")
+    lines += legality_classes(squares_by_content, moves)
+    for stage, verdicts in (("GATE", ("ok", "illegal")), ("GEO", ("ok", "no")), ("OWN", ("ok", "no"))):
+        for verdict in verdicts:
+            glyph = stage.lower()
+            lines.append(f"lookup {stage}_{verdict} {{ sub {glyph} by {glyph}.{verdict}; }} {stage}_{verdict};")
     for turn in TURNS:
         lines.append(f"lookup SET_{turn.replace('.', '_')} {{ sub [turn turn.start] by {turn}; }} SET_{turn.replace('.', '_')};")
 
@@ -251,16 +256,23 @@ def features(squares_by_content, moves):
 
     lines.append("lookup lay_boards {")
     lines.append(f"  sub numbersign by {' '.join(start_glyphs())} turn.start;")
-    lines.append(f"  sub frame by hand gate {' '.join(f'slot.{square}' for square in SQUARES)} turn;")
+    lines.append(f"  sub frame by hand geo own gate {' '.join(f'slot.{square}' for square in SQUARES)} turn;")
     lines.append("} lay_boards;")
 
-    rules = []
+    rules = hand_promotion_rules(FRAME_HAND, FRAME_HAND - FRAME_MOVE, back_to_previous_board, backtrack)
     for index, square in enumerate(SQUARES):
         for content in CONTENTS:
             context = backtrack(FRAME_HAND, {1: f"@FROM_{square}", back_to_previous_board(FRAME_HAND, index): f"@HOLDING_{content}"})
             rules.append(f"  sub {context} hand' lookup HOLD_{content};")
 
-    rules += gate_rules(FRAME_GATE, back_to_previous_board, backtrack)
+    rules += geometry_rules(FRAME_GEO, FRAME_GEO - FRAME_MOVE, FRAME_GEO - FRAME_HAND, back_to_previous_board, backtrack, moves)
+    rules += ownership_rules(
+        FRAME_OWN, FRAME_OWN - FRAME_MOVE, FRAME_OWN - FRAME_HAND, FRAME_OWN + 1, back_to_previous_board, backtrack
+    )
+    verdicts = {FRAME_GATE - FRAME_GEO: "geo.ok", FRAME_GATE - FRAME_OWN: "own.ok"}
+    rules.append(f"  sub {backtrack(FRAME_GATE, verdicts)} gate' lookup GATE_ok;")
+    rules.append("  sub gate' lookup GATE_illegal;")
+    rules += castling_slot_rules(FRAME_FIRST_SLOT, FRAME_MOVE, FRAME_GATE, backtrack)
 
     for index, square in enumerate(SQUARES):
         offset = FRAME_FIRST_SLOT + index
@@ -320,13 +332,14 @@ def build(path=OUTPUT):
             squares_by_content[content].append(name)
             if square == "h1":
                 advances[name] = BOARD_ADVANCE
-    for name in [f"hand.{content}" for content in CONTENTS] + ["gate.ok", "gate.illegal"]:
+    verdict_glyphs = ["geo.ok", "geo.no", "own.ok", "own.no", "gate.ok", "gate.illegal"]
+    for name in [f"hand.{content}" for content in CONTENTS] + verdict_glyphs:
         glyphs[name] = empty_glyph()
     color_layers = turn_glyphs(glyphs, lettering)
     moves = [(origin, target) for origin in SQUARES for target in SQUARES if origin != target]
     for origin, target in moves:
         glyphs[move_glyph(origin, target)] = empty_glyph()
-    for name in ["frame", "hand", "gate", "turn", "turn.start"] + [f"slot.{square}" for square in SQUARES]:
+    for name in ["frame", "hand", "geo", "own", "gate", "turn", "turn.start"] + [f"slot.{square}" for square in SQUARES]:
         glyphs[name] = empty_glyph()
 
     coordinates, coordinate_layers = coordinate_glyphs(lettering)
