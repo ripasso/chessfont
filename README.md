@@ -1,8 +1,17 @@
 # ChessFont
 
-A font that plays chess. Right now it does one thing: type `#` and the font itself draws the starting chessboard. There is no JavaScript involved. A single OpenType substitution rule (GSUB) turns `#` into 64 square glyphs, and a colour table (COLR/CPAL) paints the squares and pieces.
+A font that plays chess. Type `#` and the font draws the starting chessboard. Then type moves as from-square and to-square with no spaces, like `#e2e4e7e5g1f3`, and the board updates as you type. There is no JavaScript involved: it is all OpenType substitution rules (GSUB), with a colour table (COLR/CPAL) painting the squares and pieces.
 
-The plan is to grow this into a font that applies the moves you type and picks a reply move, using only font substitution rules.
+Moves are not checked for legality yet. The plan is to add that, then have the font pick its own reply move.
+
+## How moves work
+
+1. A ligature turns the four characters `e 2 e 4` into one move glyph.
+2. Each move glyph expands into a blank board: a "hand" glyph plus 64 empty slots.
+3. One left-to-right pass fills each blank board from the one before it. The hand picks up the piece on the from-square, the from-square becomes empty, the to-square takes what the hand holds, and every other square copies the same square on the previous board, which is always exactly 66 glyphs back.
+4. A positioning rule draws every board in the same spot, so the newest board covers the older ones.
+
+Browsers reshape only the end of a line when you type, so a rule links each typed character to the one before it. That marks the text as unsafe to split and makes the browser reshape the whole line, previous boards included.
 
 ## Run it
 

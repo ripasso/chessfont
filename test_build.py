@@ -1,3 +1,4 @@
+import random
 import tempfile
 from pathlib import Path
 
@@ -7,43 +8,71 @@ from fontTools.ttLib import TTFont
 from build import build
 
 START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
-NAMES = {"p": "P", "n": "N", "b": "B", "r": "R", "q": "Q", "k": "K"}
+SQUARES = [f"{'abcdefgh'[index % 8]}{8 - index // 8}" for index in range(64)]
 
 
-def expected_board():
-    glyphs = []
-    for rank_from_top, row in enumerate(START_FEN.split("/")):
-        file = 0
-        for char in row:
-            if char.isdigit():
-                for _ in range(int(char)):
-                    glyphs.append(f"{'abcdefgh'[file]}{8 - rank_from_top}.empty")
-                    file += 1
-            else:
-                colour = "w" if char.isupper() else "b"
-                glyphs.append(f"{'abcdefgh'[file]}{8 - rank_from_top}.{colour}{NAMES[char.lower()]}")
-                file += 1
-    return glyphs
+def start_board():
+    board = []
+    for char in START_FEN.replace("/", ""):
+        if char.isdigit():
+            board += ["empty"] * int(char)
+        else:
+            board.append(("w" if char.isupper() else "b") + char.upper())
+    return board
 
 
-def shape(font_path, text):
-    blob = hb.Blob.from_file_path(str(font_path))
-    font = hb.Font(hb.Face(blob))
+def replay(moves):
+    board = start_board()
+    for move in moves:
+        origin, target = SQUARES.index(move[:2]), SQUARES.index(move[2:])
+        board[target], board[origin] = board[origin], "empty"
+    return [f"{square}.{content}" for square, content in zip(SQUARES, board)]
+
+
+def shaped_buffer(font_path, text):
+    font = hb.Font(hb.Face(hb.Blob.from_file_path(str(font_path))))
     buffer = hb.Buffer()
     buffer.add_str(text)
     buffer.guess_segment_properties()
     hb.shape(font, buffer)
+    return buffer
+
+
+def shape(font_path, text):
     order = TTFont(font_path).getGlyphOrder()
-    return [order[info.codepoint] for info in buffer.glyph_infos]
+    return [order[info.codepoint] for info in shaped_buffer(font_path, text).glyph_infos]
 
 
-def test_hash_spawns_starting_board():
+def browsers_must_reshape_typed_characters(font_path):
+    typing_in_progress = shaped_buffer(font_path, "#e2e4e7e").glyph_infos[64:]
+    return all(info.flags & hb.GlyphFlags.UNSAFE_TO_BREAK for info in typing_in_progress)
+
+
+def final_board(font_path, moves):
+    return shape(font_path, "#" + "".join(moves))[-64:]
+
+
+def test_font():
     with tempfile.TemporaryDirectory() as tmp:
         path = build(Path(tmp) / "chess.ttf")
-        assert shape(path, "#") == expected_board()
-        assert shape(path, "# #") == expected_board() + ["space"] + expected_board()
+        assert shape(path, "#") == replay([])
+
+        italian = ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"]
+        assert final_board(path, italian) == replay(italian)
+
+        capture = ["e2e4", "d7d5", "e4d5"]
+        assert final_board(path, capture) == replay(capture)
+
+        rng = random.Random(0)
+        long_game = []
+        for _ in range(60):
+            origin, target = rng.sample(SQUARES, 2)
+            long_game.append(origin + target)
+        assert final_board(path, long_game) == replay(long_game)
+
+        assert browsers_must_reshape_typed_characters(path)
 
 
 if __name__ == "__main__":
-    test_hash_spawns_starting_board()
-    print("ok: # spawns the starting position (64 glyphs, FEN order)")
+    test_font()
+    print("ok: # spawns the board, typed moves update it (captures, 60-move game), typing stays unsafe to split")
