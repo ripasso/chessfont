@@ -7,7 +7,7 @@ import chess
 import uharfbuzz as hb
 from fontTools.ttLib import TTFont
 
-from build import OUTPUT, build
+from build import OUTPUT, REVEAL_STEPS, build
 
 SQUARES = [f"{'abcdefgh'[index % 8]}{8 - index // 8}" for index in range(64)]
 
@@ -112,6 +112,14 @@ def check(font):
     assert font.highlighted("#e2e5") == []
     assert font.glyphs("#e2")[-1] == "sel.e2"
     assert font.glyphs("#e2e4 g8")[-1] == "sel.g8"
+
+    assert font.glyphs(" ") == ["reveal.0"]
+    assert font.glyphs("   ") == ["blank", "blank", "reveal.2"]
+    spaces = " " * (REVEAL_STEPS + 1)
+    assert font.glyphs(spaces)[-65:] == font.glyphs("#")
+    assert font.glyphs(spaces + " " * 20)[-65:] == font.glyphs("#")
+    assert font.position([(spaces + "e2e4 e7e5")[1:]]) == (board_glyphs(played(["e2e4", "e7e5"])), "turn.w.show")
+    assert font.glyphs("#e2 ")[-1] != "reveal.0"
 
 
 def test_font():

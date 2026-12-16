@@ -3,45 +3,177 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ChessFont</title>
+<title>ChessFont — a font that plays chess</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
   @font-face { font-family: "ChessFont"; src: url("chess.ttf"); }
-  html, body { margin: 0; height: 100%; background: #312e2b; overflow: hidden; }
-  .hint {
-    position: fixed;
-    top: 12px;
-    left: 0;
-    right: 0;
+  :root {
+    --bg: #12100e;
+    --ink: #f1e6d4;
+    --muted: #9c917f;
+    --accent: #e9c46a;
+    --line: #2c2722;
+    --serif: "Instrument Serif", Georgia, serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); color: var(--ink); }
+  body { margin: 0; font: 15px/1.6 var(--mono); }
+  a { color: var(--accent); }
+  .hero {
+    min-height: 100svh;
+    display: grid;
+    grid-template-columns: minmax(320px, 0.85fr) 1.15fr;
+    background: radial-gradient(60% 70% at 72% 50%, #2a221a 0%, var(--bg) 70%);
+  }
+  .copy {
+    padding: clamp(28px, 6vh, 72px) clamp(24px, 4vw, 64px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 28px;
+  }
+  .eyebrow {
     margin: 0;
-    text-align: center;
-    color: #bab6b0;
-    font: 15px/1.4 system-ui, sans-serif;
-    pointer-events: none;
+    color: var(--accent);
+    font-size: 12px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 0;
+    font: italic 400 clamp(64px, 9vw, 148px)/0.85 var(--serif);
+    letter-spacing: -0.02em;
+  }
+  h1 span { font-style: normal; color: var(--accent); }
+  .lede { margin: 0; max-width: 34ch; font: 400 clamp(22px, 2vw, 30px)/1.25 var(--serif); }
+  .lede em { color: var(--accent); }
+  .detail { margin: 0; max-width: 46ch; color: var(--muted); }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; color: var(--muted); font-size: 13px; }
+  .keys dt { justify-self: start; }
+  .keys dd { margin: 0; align-self: center; }
+  kbd {
+    display: inline-block;
+    padding: 3px 9px;
+    border: 1px solid #4a4137;
+    border-bottom-width: 3px;
+    border-radius: 6px;
+    background: #1d1915;
+    color: var(--ink);
+    font: 600 12px/1.4 var(--mono);
+  }
+  .stage {
+    position: relative;
+    container-type: size;
+    min-height: 60svh;
+    display: flex;
+    align-items: center;
   }
   textarea {
-    box-sizing: border-box;
     display: block;
-    width: 100vw;
-    height: 100vh;
+    width: 100%;
+    height: 2.5em;
     margin: 0;
     padding: 0;
     border: 0;
     outline: none;
     resize: none;
     background: transparent;
-    color: #fff;
-    caret-color: #fff;
-    font-family: "ChessFont", monospace;
-    font-size: min(44vw, 38vh);
+    color: var(--ink);
+    caret-color: transparent;
+    font-family: "ChessFont";
+    font-size: min(40cqw, 36cqh);
     line-height: 2.5;
     text-align: center;
+    white-space: pre;
     overflow: hidden;
   }
+  textarea::placeholder { color: transparent; }
+  .intro {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 22px;
+    pointer-events: none;
+    transition: opacity 0.4s;
+  }
+  textarea:not(:placeholder-shown) ~ .intro { opacity: 0; }
+  .spacebar {
+    width: min(360px, 60cqw);
+    padding: 22px 0;
+    border: 1px solid #5a4e40;
+    border-bottom-width: 6px;
+    border-radius: 14px;
+    background: linear-gradient(#26201a, #1a1612);
+    text-align: center;
+    color: var(--ink);
+    font: 600 14px var(--mono);
+    letter-spacing: 0.3em;
+    animation: press 1.6s ease-in-out infinite;
+  }
+  .intro p { margin: 0; font: italic 400 28px var(--serif); }
+  .intro small { color: var(--muted); font-size: 13px; }
+  @keyframes press {
+    0%, 60%, 100% { transform: translateY(0); border-bottom-width: 6px; }
+    70%, 90% { transform: translateY(4px); border-bottom-width: 2px; }
+  }
+  .how {
+    border-top: 1px solid var(--line);
+    padding: 72px clamp(24px, 4vw, 64px) 96px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 40px;
+  }
+  .how h2 { grid-column: 1 / -1; margin: 0; font: italic 400 48px/1 var(--serif); }
+  .how h3 { margin: 0 0 8px; font: 400 26px/1.1 var(--serif); }
+  .how h3 b { color: var(--accent); font: 600 13px var(--mono); margin-right: 10px; vertical-align: middle; }
+  .how p { margin: 0; color: var(--muted); font-size: 14px; }
+  footer { padding: 0 clamp(24px, 4vw, 64px) 48px; color: var(--muted); font-size: 12px; }
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; }
+    .copy { padding-bottom: 0; }
+    .detail { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .spacebar { animation: none; } }
 </style>
 </head>
 <body>
-<p class="hint">Type moves like <b>e2e4</b>, <b>e2-e4</b> or <b>e2 e4</b>. Type a square to select it. Backspace undoes.</p>
-<label for="board" hidden>Board: type # to spawn a chessboard</label>
-<textarea id="board" spellcheck="false" placeholder="type #">#</textarea>
+<main class="hero">
+  <section class="copy">
+    <p class="eyebrow">OpenType · GSUB · zero JavaScript</p>
+    <h1>Chess<span>Font</span></h1>
+    <p class="lede">A chess game that lives <em>entirely inside a font file.</em></p>
+    <p class="detail">The board is a single line of text. Ligatures read your moves, chained substitutions check they're legal and build the next position, and a colour table paints the squares. This page has no scripts: your browser's text shaper is the engine.</p>
+    <dl class="keys">
+      <dt><kbd>space</kbd></dt><dd>hold to set up the board</dd>
+      <dt><kbd>e2e4</kbd></dt><dd>move a piece (also e2-e4, e2 e4, e4xd5)</dd>
+      <dt><kbd>e2</kbd></dt><dd>highlight a square</dd>
+      <dt><kbd>backspace</kbd></dt><dd>take back</dd>
+    </dl>
+  </section>
+  <section class="stage">
+    <label for="board" hidden>Chessboard. Hold space to set it up, then type moves like e2e4.</label>
+    <textarea id="board" spellcheck="false" autocomplete="off" autofocus placeholder="."></textarea>
+    <div class="intro" aria-hidden="true">
+      <div class="spacebar">SPACE</div>
+      <p>Hold space to set up the board</p>
+      <small>or type # to skip</small>
+    </div>
+  </section>
+</main>
+<section class="how">
+  <h2>How a font plays chess</h2>
+  <div><h3><b>01</b>Read</h3><p>A ligature folds the four characters <code>e 2 e 4</code> into one move glyph. Holding space steps through twenty frames of an intro glyph before landing on the starting position.</p></div>
+  <div><h3><b>02</b>Check</h3><p>Every move expands into a blank board. Patterns at fixed distances ask: is it your piece, does it move that way, is the path clear? An illegal move copies the old board and the line under it turns red.</p></div>
+  <div><h3><b>03</b>Build</h3><p>The from-square empties, the to-square takes the moving piece, and every other square copies the same square on the previous board, exactly 70 glyphs back.</p></div>
+  <div><h3><b>04</b>Paint</h3><p>A kerning rule stacks each new board on top of the last, and COLR/CPAL colour layers draw the squares, pieces, coordinates and highlights.</p></div>
+</section>
+<footer>
+  Piece art by Uray M. János (<a href="https://greenchess.net">greenchess.net</a>), after Cburnett, CC BY-SA. Lettering from DejaVu Sans Bold.
+</footer>
 </body>
 </html>

@@ -36,7 +36,7 @@ START_POSITION = [
 FILES = "abcdefgh"
 RANK_GLYPHS = ["one", "two", "three", "four", "five", "six", "seven", "eight"]
 SQUARES = [f"{FILES[index % 8]}{8 - index // 8}" for index in range(64)]
-PIECE_FILES = {"K": "rknight", "Q": "amazon", "R": "rook4", "B": "grassh", "N": "nightrd", "P": "pawn"}
+PIECE_FILES = {"K": "king", "Q": "amazon", "R": "rook4", "B": "bishop", "N": "nightrd", "P": "pawn"}
 CONTENTS = ["empty"] + [colour + piece for colour in "wb" for piece in "PNBRQK"]
 SIDES = {"w": "White", "b": "Black"}
 TURNS = [f"turn.{side}.{state}" for side in SIDES for state in ("show", "hide", "illegal")]
@@ -59,6 +59,10 @@ PALETTE = [
     (0.98, 0.80, 0.18, 1.0),
     (0.97, 0.86, 0.25, 0.5),
 ]
+FADES = (0.25, 0.6)
+REVEAL_PIECES_FROM = 9
+REVEAL_DROP = (90, 25)
+REVEAL_STEPS = REVEAL_PIECES_FROM + 8 + len(FADES)
 SVG_COLORS = {"#FFF": WHITE_PIECE, "#FFFFFF": WHITE_PIECE, "#000": INK, "#000000": INK, "URL(#SPEED-GRAD)": SPEED_LINES}
 
 
@@ -231,6 +235,56 @@ def square_highlights(glyphs):
     return color_layers
 
 
+def faded(colour, age):
+    return colour + len(PALETTE) * (age + 1) if age < len(FADES) else colour
+
+
+def reveal_palette():
+    return PALETTE + [(r, g, b, a * fade) for fade in FADES for r, g, b, a in PALETTE]
+
+
+def reveal_glyphs(glyphs, coordinate_layers):
+    color_layers = {}
+    pieces = "".join(START_POSITION)
+    for step in range(REVEAL_STEPS):
+        layers = []
+        for index, square in enumerate(SQUARES):
+            file, rank = index % 8, 7 - index // 8
+            square_age = step - file - rank
+            if square_age < 0:
+                continue
+            layers.append((f"{square}.bg", faded(DARK_SQUARE if is_dark(index) else LIGHT_SQUARE, square_age)))
+            if square in coordinate_layers:
+                name, colour = coordinate_layers[square]
+                layers.append((name, faded(colour, square_age)))
+            piece_age = step - REVEAL_PIECES_FROM - file
+            if pieces[index] == "." or piece_age < 0:
+                continue
+            content = content_of(pieces[index])
+            dx, dy = square_offset(index)
+            lift = REVEAL_DROP[piece_age] if piece_age < len(REVEAL_DROP) else 0
+            for layer, (colour, _) in enumerate(piece_shapes(content)):
+                name = f"{square}.{content}.{layer}.drop{lift}"
+                glyphs.setdefault(name, shifted_copy(glyphs, f"{content}.layer{layer}", dx, dy + lift))
+                layers.append((name, faded(colour, piece_age)))
+        glyphs[f"reveal.{step}"] = empty_glyph()
+        color_layers[f"reveal.{step}"] = layers
+    return color_layers
+
+
+def reveal_lookups(typed_glyphs):
+    steps = [f"reveal.{step}" for step in range(REVEAL_STEPS)]
+    lines = [f"@REVEAL = {glyph_class(steps)};", "lookup reveal {"]
+    lines.append(f"  ignore sub {glyph_class(['.notdef', 'numbersign'] + typed_glyphs)} space';")
+    lines.append(f"  sub {steps[-1]} space' by numbersign;")
+    for before, after in zip(steps, steps[1:]):
+        lines.append(f"  sub {before} space' by {after};")
+    lines.append(f"  sub space' by {steps[0]};")
+    lines.append("} reveal;")
+    lines.append("lookup hide_earlier_reveals { sub @REVEAL' [@REVEAL numbersign] by blank; } hide_earlier_reveals;")
+    return lines
+
+
 def features(squares_by_content, highlighted_by_content, moves):
     lines = [
         "languagesystem DFLT dflt;",
@@ -264,11 +318,13 @@ def features(squares_by_content, highlighted_by_content, moves):
     for turn in TURNS:
         lines.append(f"lookup SET_{turn.replace('.', '_')} {{ sub [turn turn.start] by {turn}; }} SET_{turn.replace('.', '_')};")
 
-    typed = glyph_class([char_glyph(c) for c in FILES + "12345678"] + list(SEPARATORS.values()))
+    typed_glyphs = [char_glyph(c) for c in FILES + "12345678"] + list(SEPARATORS.values())
+    typed = glyph_class(typed_glyphs)
     lines.append(f"@SEPARATORS = {glyph_class(SEPARATORS.values())};")
     lines.append(f"lookup KEEP {{ sub {typed} by {typed}; }} KEEP;")
     lines.append(f"lookup chain_typing {{ sub [numbersign {typed[1:-1]}] {typed}' lookup KEEP; }} chain_typing;")
 
+    lines += reveal_lookups(typed_glyphs)
     lines.append("lookup read_moves useExtension {")
     for origin, target in moves:
         for joiner in MOVE_JOINERS:
@@ -280,6 +336,8 @@ def features(squares_by_content, highlighted_by_content, moves):
         lines.append(f"lookup absorb_separators_{round_number} useExtension {{")
         for glyph in ["numbersign"] + [move_glyph(o, t) for o, t in moves]:
             lines.append(f"  sub {glyph} @SEPARATORS by {glyph};")
+        for run in range(2, 17):
+            lines.append(f"  sub numbersign {' '.join(['space'] * run)} by numbersign;")
         lines.append(f"}} absorb_separators_{round_number};")
 
     lines.append("lookup select_square {")
@@ -342,7 +400,7 @@ def features(squares_by_content, highlighted_by_content, moves):
     lines.append("} play_moves;")
 
     lines.append(
-        "feature liga { lookup chain_typing; lookup read_moves; lookup absorb_separators_1; lookup absorb_separators_2; "
+        "feature liga { lookup chain_typing; lookup reveal; lookup hide_earlier_reveals; lookup read_moves; lookup absorb_separators_1; lookup absorb_separators_2; "
         "lookup select_square; lookup open_frames; lookup lay_boards; lookup play_moves; } liga;"
     )
     lines.append(f"feature kern {{ pos @HANDS -{BOARD_ADVANCE}; }} kern;")
@@ -351,7 +409,7 @@ def features(squares_by_content, highlighted_by_content, moves):
 
 def build(path=OUTPUT):
     lettering = Lettering(LABEL_FONT)
-    glyphs = {".notdef": empty_glyph(), "space": empty_glyph(), "numbersign": empty_glyph()}
+    glyphs = {".notdef": empty_glyph(), "space": empty_glyph(), "numbersign": empty_glyph(), "blank": empty_glyph()}
     advances = {".notdef": 500, "space": 500}
     cmap = {0x20: "space", 0x23: "numbersign"}
     for char in FILES + "12345678":
@@ -410,6 +468,9 @@ def build(path=OUTPUT):
                     over.append((placed, colour))
             color_layers[name] = under + over
             color_layers[f"{name}.hl"] = under + [(tint, LAST_MOVE)] + over
+    color_layers.update(reveal_glyphs(glyphs, coordinate_layers))
+    for step in range(REVEAL_STEPS):
+        advances[f"reveal.{step}"] = BOARD_ADVANCE
 
     for name in glyphs:
         advances.setdefault(name, 0)
@@ -438,7 +499,7 @@ def build(path=OUTPUT):
     )
     fb.setupPost()
     fb.setupCOLR(color_layers, version=0)
-    fb.setupCPAL([PALETTE])
+    fb.setupCPAL([reveal_palette()])
     fb.addOpenTypeFeatures(features(squares_by_content, highlighted_by_content, moves))
     fb.save(path)
     return path

@@ -1,6 +1,6 @@
 # ChessFont
 
-A font that plays chess. Type `#` and the font draws the starting chessboard. Then type moves as from-square and to-square, like `e2e4`, `e2-e4`, `e2 e4` or `e4xd5`, with spaces or commas between moves if you like, in upper or lower case. Typing a square outlines it, and the last move's squares stay tinted. Coordinates run along the edges, and the line under the board says whose turn it is. There is no JavaScript involved: it is all OpenType substitution rules (GSUB), with a colour table (COLR/CPAL) painting the squares and pieces.
+A font that plays chess. Hold the space bar and the font sets up the board: each space is one frame of an intro, squares washing in from the corner and pieces dropping onto their files, and the twentieth becomes the starting position. Typing `#` skips straight to it. Then type moves as from-square and to-square, like `e2e4`, `e2-e4`, `e2 e4` or `e4xd5`, with spaces or commas between moves if you like, in upper or lower case. Typing a square outlines it, and the last move's squares stay tinted. Coordinates run along the edges, and the line under the board says whose turn it is. There is no JavaScript involved: it is all OpenType substitution rules (GSUB), with a colour table (COLR/CPAL) painting the squares and pieces.
 
 Illegal moves are refused: the board stays as it was, the turn does not pass, and the line under the board turns red. Castling (type the king's move, like `e1g1`) and promotion (pawns become queens) work.
 
@@ -25,7 +25,7 @@ python3 -m venv .venv
 .venv/bin/python -m http.server 8765
 ```
 
-Open http://localhost:8765 and type `#` in the box.
+Open http://localhost:8765 and hold space. The page itself has no JavaScript.
 
 ## Credits
 
