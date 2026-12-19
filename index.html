@@ -132,6 +132,26 @@
   .how h3 { margin: 0 0 8px; font: 400 26px/1.1 var(--serif); }
   .how h3 b { color: var(--accent); font: 600 13px var(--mono); margin-right: 10px; vertical-align: middle; }
   .how p { margin: 0; color: var(--muted); font-size: 14px; }
+  .actions { display: flex; gap: 24px; align-items: center; margin: 0; }
+  .button {
+    padding: 12px 20px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #1a140c;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .button:hover { background: #f2d38a; }
+  .demo { border-top: 1px solid var(--line); padding: 72px clamp(24px, 4vw, 64px); display: grid; gap: 32px; }
+  .demo video { width: 100%; max-width: 1100px; justify-self: center; border-radius: 12px; border: 1px solid var(--line); }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; }
+  .shots figure { margin: 0; }
+  .shots img { width: 100%; border-radius: 10px; border: 1px solid var(--line); display: block; }
+  .shots figcaption { margin-top: 10px; color: var(--muted); font-size: 13px; }
+  .use { border-top: 1px solid var(--line); padding: 72px clamp(24px, 4vw, 64px); }
+  .use h2 { margin: 0 0 24px; font: 700 46px/1 var(--serif); }
+  .use ol { margin: 0; padding-left: 22px; display: grid; gap: 12px; max-width: 70ch; }
+  .use .note { color: var(--muted); font-size: 13px; max-width: 70ch; }
   footer { padding: 0 clamp(24px, 4vw, 64px) 48px; color: var(--muted); font-size: 12px; }
   @media (max-width: 900px) {
     .hero { grid-template-columns: 1fr; }
@@ -154,6 +174,10 @@
       <dt><kbd>e2</kbd></dt><dd>highlight a square</dd>
       <dt><kbd>backspace</kbd></dt><dd>take back</dd>
     </dl>
+    <p class="actions">
+      <a class="button" href="chess.ttf" download="ChessFont.ttf">Download the font</a>
+      <a href="#demo">Watch the demo ↓</a>
+    </p>
   </section>
   <section class="stage">
     <label for="board" hidden>Chessboard. Hold space to set it up, then type moves like e2e4.</label>
@@ -165,12 +189,29 @@
     </div>
   </section>
 </main>
+<section class="demo" id="demo">
+  <video src="media/demo.mp4" poster="media/poster.png" autoplay muted loop playsinline controls></video>
+  <div class="shots">
+    <figure><img src="media/reveal.png" alt="The board halfway through its intro: squares washing in from the corner, pieces dropping onto the first files"><figcaption>Holding space: each keystroke is one frame of the intro.</figcaption></figure>
+    <figure><img src="media/game.png" alt="An Italian Game in progress with the last move tinted"><figcaption>A game in progress. The last move stays tinted.</figcaption></figure>
+    <figure><img src="media/illegal.png" alt="The board refusing an illegal queen move, with the turn line in red"><figcaption>Illegal moves are refused, and the line under the board turns red.</figcaption></figure>
+  </div>
+</section>
 <section class="how">
   <h2>How a font plays chess</h2>
   <div><h3><b>01</b>Read</h3><p>A ligature folds the four characters <code>e 2 e 4</code> into one move glyph. Holding space steps through twenty frames of an intro glyph before landing on the starting position.</p></div>
   <div><h3><b>02</b>Check</h3><p>Every move expands into a blank board. Patterns at fixed distances ask: is it your piece, does it move that way, is the path clear? An illegal move copies the old board and the line under it turns red.</p></div>
   <div><h3><b>03</b>Build</h3><p>The from-square empties, the to-square takes the moving piece, and every other square copies the same square on the previous board, exactly 70 glyphs back.</p></div>
   <div><h3><b>04</b>Paint</h3><p>A kerning rule stacks each new board on top of the last, and COLR/CPAL colour layers draw the squares, pieces, coordinates and highlights.</p></div>
+</section>
+<section class="use" id="use">
+  <h2>Use the font yourself</h2>
+  <ol>
+    <li><a href="chess.ttf" download="ChessFont.ttf">Download ChessFont.ttf</a> and double-click it to install.</li>
+    <li>Open an app whose text engine supports OpenType colour fonts: Pages, Keynote or TextEdit on a Mac, or any web page in Chrome, Safari or Firefox.</li>
+    <li>Pick ChessFont, type <code>#</code> (or hold space), then type moves like <code>e2e4</code>.</li>
+  </ol>
+  <p class="note">Microsoft Word for Mac loads the font but draws nothing: it doesn't paint COLR colour layers, which is where the squares and pieces live.</p>
 </section>
 <footer>
   Piece art by Uray M. János (<a href="https://greenchess.net">greenchess.net</a>), after Cburnett, CC BY-SA. Lettering from DejaVu Sans Bold.

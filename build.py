@@ -494,7 +494,16 @@ def build(path=OUTPUT):
         metrics[name] = (advance, getattr(glyph, "xMin", 0))
     fb.setupHorizontalMetrics(metrics)
     fb.setupHorizontalHeader(ascent=ASCENT, descent=DESCENT)
-    fb.setupNameTable({"familyName": "ChessFont", "styleName": "Regular"})
+    fb.setupNameTable(
+        {
+            "familyName": "ChessFont",
+            "styleName": "Regular",
+            "uniqueFontIdentifier": "ChessFont-Regular-1.0",
+            "fullName": "ChessFont Regular",
+            "psName": "ChessFont-Regular",
+            "version": "Version 1.000",
+        }
+    )
     fb.setupOS2(
         sTypoAscender=ASCENT,
         sTypoDescender=DESCENT,
