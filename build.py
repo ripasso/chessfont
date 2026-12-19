@@ -332,12 +332,17 @@ def features(squares_by_content, highlighted_by_content, moves):
             lines.append(f"  sub {' '.join(letters)} by {move_glyph(origin, target)};")
     lines.append("} read_moves;")
 
+    held_space_rounds = [f"absorb_held_space_{n}" for n in range(8)]
+    for name in held_space_rounds:
+        lines.append(f"lookup {name} {{")
+        for run in range(64, 0, -1):
+            lines.append(f"  sub numbersign {' '.join(['space'] * run)} by numbersign;")
+        lines.append(f"}} {name};")
+
     for round_number in (1, 2):
         lines.append(f"lookup absorb_separators_{round_number} useExtension {{")
         for glyph in ["numbersign"] + [move_glyph(o, t) for o, t in moves]:
             lines.append(f"  sub {glyph} @SEPARATORS by {glyph};")
-        for run in range(2, 17):
-            lines.append(f"  sub numbersign {' '.join(['space'] * run)} by numbersign;")
         lines.append(f"}} absorb_separators_{round_number};")
 
     lines.append("lookup select_square {")
@@ -400,7 +405,9 @@ def features(squares_by_content, highlighted_by_content, moves):
     lines.append("} play_moves;")
 
     lines.append(
-        "feature liga { lookup chain_typing; lookup reveal; lookup hide_earlier_reveals; lookup read_moves; lookup absorb_separators_1; lookup absorb_separators_2; "
+        "feature liga { lookup chain_typing; lookup reveal; lookup hide_earlier_reveals; lookup read_moves; "
+        + "".join(f"lookup {name}; " for name in held_space_rounds)
+        + "lookup absorb_separators_1; lookup absorb_separators_2; "
         "lookup select_square; lookup open_frames; lookup lay_boards; lookup play_moves; } liga;"
     )
     lines.append(f"feature kern {{ pos @HANDS -{BOARD_ADVANCE}; }} kern;")
@@ -410,7 +417,7 @@ def features(squares_by_content, highlighted_by_content, moves):
 def build(path=OUTPUT):
     lettering = Lettering(LABEL_FONT)
     glyphs = {".notdef": empty_glyph(), "space": empty_glyph(), "numbersign": empty_glyph(), "blank": empty_glyph()}
-    advances = {".notdef": 500, "space": 500}
+    advances = {".notdef": 500}
     cmap = {0x20: "space", 0x23: "numbersign"}
     for char in FILES + "12345678":
         name = char_glyph(char)

@@ -117,7 +117,8 @@ def check(font):
     assert font.glyphs("   ") == ["blank", "blank", "reveal.2"]
     spaces = " " * (REVEAL_STEPS + 1)
     assert font.glyphs(spaces)[-65:] == font.glyphs("#")
-    assert font.glyphs(spaces + " " * 20)[-65:] == font.glyphs("#")
+    assert font.glyphs(spaces + " " * 400)[-65:] == font.glyphs("#")
+    assert font.position([(spaces + " " * 400 + "e2e4")[1:]])[1] == "turn.b.show"
     assert font.position([(spaces + "e2e4 e7e5")[1:]]) == (board_glyphs(played(["e2e4", "e7e5"])), "turn.w.show")
     assert font.glyphs("#e2 ")[-1] != "reveal.0"
 
