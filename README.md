@@ -16,7 +16,9 @@ A longer demo is in [`media/demo.mp4`](media/demo.mp4).
 
 ## Use the font
 
-Download [`chess.ttf`](chess.ttf) and install it. It plays in any app whose text engine supports OpenType colour (COLR) fonts: Chrome, Safari and Firefox, and on a Mac, Pages, Keynote and TextEdit. Type `#`, or hold space, then type moves. Microsoft Word for Mac loads the font but draws a blank page, because it doesn't paint COLR colour layers.
+Download [`chess.ttf`](chess.ttf) and install it. It plays in any app whose text engine supports OpenType colour (COLR) fonts: Chrome, Safari and Firefox, and on a Mac, Keynote and TextEdit. Type `#`, or hold space, then type moves. ![ChessFont in a Keynote text box](media/keynote.png)
+
+Microsoft Word for Mac loads the font but draws a blank page, because it doesn't paint COLR colour layers.
 
 ## How moves work
 

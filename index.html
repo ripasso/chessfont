@@ -151,6 +151,9 @@
   .use { border-top: 1px solid var(--line); padding: 72px clamp(24px, 4vw, 64px); }
   .use h2 { margin: 0 0 24px; font: 700 46px/1 var(--serif); }
   .use ol { margin: 0; padding-left: 22px; display: grid; gap: 12px; max-width: 70ch; }
+  .app-shot { margin: 32px 0 0; max-width: 980px; }
+  .app-shot img { width: 100%; display: block; border-radius: 10px; border: 1px solid var(--line); }
+  .app-shot figcaption { margin-top: 10px; color: var(--muted); font-size: 13px; }
   .use .note { color: var(--muted); font-size: 13px; max-width: 70ch; }
   footer { padding: 0 clamp(24px, 4vw, 64px) 48px; color: var(--muted); font-size: 12px; }
   @media (max-width: 900px) {
@@ -208,9 +211,10 @@
   <h2>Use the font yourself</h2>
   <ol>
     <li><a href="chess.ttf" download="ChessFont.ttf">Download ChessFont.ttf</a> and double-click it to install.</li>
-    <li>Open an app whose text engine supports OpenType colour fonts: Pages, Keynote or TextEdit on a Mac, or any web page in Chrome, Safari or Firefox.</li>
+    <li>Open an app whose text engine supports OpenType colour fonts: Keynote or TextEdit on a Mac, or any web page in Chrome, Safari or Firefox.</li>
     <li>Pick ChessFont, type <code>#</code> (or hold space), then type moves like <code>e2e4</code>.</li>
   </ol>
+  <figure class="app-shot"><img src="media/keynote.png" alt="A Keynote slide whose only content is the text #e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1 set in ChessFont, drawn as a board after White castles"><figcaption>The same font in Keynote: one text box containing <code>#e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1</code>.</figcaption></figure>
   <p class="note">Microsoft Word for Mac loads the font but draws nothing: it doesn't paint COLR colour layers, which is where the squares and pieces live.</p>
 </section>
 <footer>
