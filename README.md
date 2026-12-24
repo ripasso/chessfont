@@ -54,9 +54,9 @@ About 750, a beginner who knows the rules and takes what is left hanging. This i
 
 | Opponent | Its rating | Won | Drawn | Lost | Score | Font's rating |
 | --- | --- | --- | --- | --- | --- | --- |
-| Stockfish at its weakest rated setting | 1320 | 0 | 12 | 188 | 3.0% | 716 |
-| The same, 15% of its moves random | about 834 | 77 | 37 | 86 | 47.8% | about 820 |
-| The same, 30% of its moves random | about 543 | 133 | 35 | 32 | 75.2% | about 736 |
+| Stockfish at its weakest rated setting | 1320 | 2 | 9 | 189 | 3.2% | 730 |
+| The same, 15% of its moves random | about 834 | 68 | 38 | 94 | 43.5% | about 789 |
+| The same, 30% of its moves random | about 543 | 129 | 31 | 40 | 72.2% | about 709 |
 
 Stockfish has no rated setting below 1320, so the two weaker opponents were rated by 200 games each against the next stronger one in the table. Stockfish had 0.05 seconds a move, and neither side could underpromote. With Stockfish installed, run it with:
 
