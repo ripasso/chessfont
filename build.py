@@ -7,8 +7,10 @@ from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.svgLib.path import parse_path
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables.DefaultTable import DefaultTable
 from picosvg.svg import SVG
 
+from engine import ROUND, engine_glyphs, engine_lookups, repeat_round
 from legality import castling_slot_rules, geometry_rules, hand_promotion_rules, legality_classes, ownership_rules
 
 SQUARE = 250
@@ -17,6 +19,7 @@ BOARD_ADVANCE = BOARD + SQUARE // 2
 ASCENT, DESCENT = BOARD + 100, -400
 SVG_SIZE = 45
 RULES_PER_SUBTABLE = 8
+MOVES_PER_SUBTABLE = 500
 HERE = Path(__file__).parent
 PIECES_DIR = HERE / "pieces-svg"
 LABEL_FONT = HERE / "fonts" / "DejaVuSans-Bold.ttf"
@@ -39,7 +42,7 @@ SQUARES = [f"{FILES[index % 8]}{8 - index // 8}" for index in range(64)]
 PIECE_FILES = {"K": "king", "Q": "amazon", "R": "rook4", "B": "bishop", "N": "nightrd", "P": "pawn"}
 CONTENTS = ["empty"] + [colour + piece for colour in "wb" for piece in "PNBRQK"]
 SIDES = {"w": "White", "b": "Black"}
-TURNS = [f"turn.{side}.{state}" for side in SIDES for state in ("show", "hide", "illegal")]
+TURNS = [f"turn.{side}.{state}" for side in SIDES for state in ("show", "hide", "illegal", "over")]
 
 FRAME_MOVE, FRAME_HAND, FRAME_GEO, FRAME_OWN, FRAME_GATE, FRAME_FIRST_SLOT = range(6)
 FRAME_TURN = FRAME_FIRST_SLOT + 64
@@ -206,7 +209,7 @@ def turn_glyphs(glyphs, lettering):
             name = f"turn.{side}.pawn{layer}"
             glyphs[name] = shifted_copy(glyphs, f"{side}P.layer{layer}", left + badge - SQUARE * 0.35, baseline + size / 2 - SQUARE * 0.37, scale=0.7)
             pawn_layers.append((name, colour))
-        for state, text, colour in (("show", f"{label} to move", LABEL), ("illegal", "Illegal move – try again", WARNING)):
+        for state, text, colour in (("show", f"{label} to move", LABEL), ("illegal", "Illegal move – try again", WARNING), ("over", "No moves – game over", LABEL)):
             text_name = f"turn.{side}.{state}.text"
             glyphs[text_name] = lettering.draw([(text, left + 2 * badge + 50, baseline, size)])
             glyphs[f"turn.{side}.{state}"] = empty_glyph()
@@ -319,6 +322,7 @@ def features(squares_by_content, highlighted_by_content, moves):
         lines.append(f"lookup SET_{turn.replace('.', '_')} {{ sub [turn turn.start] by {turn}; }} SET_{turn.replace('.', '_')};")
 
     typed_glyphs = [char_glyph(c) for c in FILES + "12345678"] + list(SEPARATORS.values())
+    typed_glyphs.append("question")
     typed = glyph_class(typed_glyphs)
     lines.append(f"@SEPARATORS = {glyph_class(SEPARATORS.values())};")
     lines.append(f"lookup KEEP {{ sub {typed} by {typed}; }} KEEP;")
@@ -326,7 +330,9 @@ def features(squares_by_content, highlighted_by_content, moves):
 
     lines += reveal_lookups(typed_glyphs)
     lines.append("lookup read_moves useExtension {")
-    for origin, target in moves:
+    for number, (origin, target) in enumerate(moves):
+        if number and number % MOVES_PER_SUBTABLE == 0:
+            lines.append("  subtable;")
         for joiner in MOVE_JOINERS:
             letters = [char_glyph(c) for c in origin] + ([joiner] if joiner else []) + [char_glyph(c) for c in target]
             lines.append(f"  sub {' '.join(letters)} by {move_glyph(origin, target)};")
@@ -341,7 +347,9 @@ def features(squares_by_content, highlighted_by_content, moves):
 
     for round_number in (1, 2):
         lines.append(f"lookup absorb_separators_{round_number} useExtension {{")
-        for glyph in ["numbersign"] + [move_glyph(o, t) for o, t in moves]:
+        for number, glyph in enumerate(["numbersign", "question"] + [move_glyph(o, t) for o, t in moves]):
+            if number and number % MOVES_PER_SUBTABLE == 0:
+                lines.append("  subtable;")
             lines.append(f"  sub {glyph} @SEPARATORS by {glyph};")
         lines.append(f"}} absorb_separators_{round_number};")
 
@@ -353,12 +361,11 @@ def features(squares_by_content, highlighted_by_content, moves):
     lines.append("lookup open_frames useExtension {")
     for origin, target in moves:
         lines.append(f"  sub {move_glyph(origin, target)} by {move_glyph(origin, target)} frame;")
+    lines.append("  sub question by think;")
     lines.append("} open_frames;")
 
-    lines.append("lookup lay_boards {")
-    lines.append(f"  sub numbersign by {' '.join(start_glyphs())} turn.start;")
-    lines.append(f"  sub frame by hand geo own gate {' '.join(f'slot.{square}' for square in SQUARES)} turn;")
-    lines.append("} lay_boards;")
+    lines.append(f"lookup lay_start {{ sub numbersign by {' '.join(start_glyphs())} turn.start; }} lay_start;")
+    lines.append(f"lookup lay_frame {{ sub frame by hand geo own gate {' '.join(f'slot.{square}' for square in SQUARES)} turn; }} lay_frame;")
 
     rules = hand_promotion_rules(FRAME_HAND, FRAME_HAND - FRAME_MOVE, back_to_previous_board, backtrack)
     for index, square in enumerate(SQUARES):
@@ -373,7 +380,7 @@ def features(squares_by_content, highlighted_by_content, moves):
     verdicts = {FRAME_GATE - FRAME_GEO: "geo.ok", FRAME_GATE - FRAME_OWN: "own.ok"}
     rules.append(f"  sub {backtrack(FRAME_GATE, verdicts)} gate' lookup GATE_ok;")
     rules.append("  sub gate' lookup GATE_illegal;")
-    rules += castling_slot_rules(FRAME_FIRST_SLOT, FRAME_MOVE, FRAME_GATE, backtrack)
+    rules += castling_slot_rules(FRAME_FIRST_SLOT, FRAME_MOVE, FRAME_HAND, FRAME_GATE, backtrack)
 
     for index, square in enumerate(SQUARES):
         offset = FRAME_FIRST_SLOT + index
@@ -389,13 +396,13 @@ def features(squares_by_content, highlighted_by_content, moves):
         context = " ".join([f"@HOLDING_{content}"] + ["@ANY"] * (FRAME_LENGTH - 1))
         rules.append(f"  sub {context} @SLOTS' lookup SET_{content};")
 
-    rules.append("  sub turn.start' lookup SET_turn_w_hide @MOVES;")
+    rules.append("  sub turn.start' lookup SET_turn_w_hide [@MOVES think];")
     rules.append("  sub turn.start' lookup SET_turn_w_show;")
     gate = FRAME_TURN - FRAME_GATE
     for side, other in (("w", "b"), ("b", "w")):
         for verdict, then_side, shown in (("illegal", side, "illegal"), ("ok", other, "show")):
             context = backtrack(FRAME_TURN, {FRAME_LENGTH: f"@{side.upper()}_TO_MOVE", gate: f"gate.{verdict}"})
-            rules.append(f"  sub {context} turn' lookup SET_turn_{then_side}_hide @MOVES;")
+            rules.append(f"  sub {context} turn' lookup SET_turn_{then_side}_hide [@MOVES think];")
             rules.append(f"  sub {context} turn' lookup SET_turn_{then_side}_{shown};")
 
     lines.append("lookup play_moves useExtension {")
@@ -404,11 +411,13 @@ def features(squares_by_content, highlighted_by_content, moves):
         lines.append("  subtable;")
     lines.append("} play_moves;")
 
+    lines += engine_lookups(squares_by_content, highlighted_by_content)
+
     lines.append(
         "feature liga { lookup chain_typing; lookup reveal; lookup hide_earlier_reveals; lookup read_moves; "
         + "".join(f"lookup {name}; " for name in held_space_rounds)
         + "lookup absorb_separators_1; lookup absorb_separators_2; "
-        "lookup select_square; lookup open_frames; lookup lay_boards; lookup play_moves; } liga;"
+        "lookup select_square; lookup open_frames; lookup lay_start; " + "".join(f"lookup {name}; " for name in ROUND) + "} liga;"
     )
     lines.append(f"feature kern {{ pos @HANDS -{BOARD_ADVANCE}; }} kern;")
     return "\n".join(lines) + "\n"
@@ -418,7 +427,7 @@ def build(path=OUTPUT):
     lettering = Lettering(LABEL_FONT)
     glyphs = {".notdef": empty_glyph(), "space": empty_glyph(), "numbersign": empty_glyph(), "blank": empty_glyph()}
     advances = {".notdef": 500}
-    cmap = {0x20: "space", 0x23: "numbersign"}
+    cmap = {0x20: "space", 0x23: "numbersign", 0x3F: "question"}
     for char in FILES + "12345678":
         name = char_glyph(char)
         glyphs[name] = empty_glyph()
@@ -452,6 +461,9 @@ def build(path=OUTPUT):
     for origin, target in moves:
         glyphs[move_glyph(origin, target)] = empty_glyph()
     for name in ["frame", "hand", "geo", "own", "gate", "turn", "turn.start"] + [f"slot.{square}" for square in SQUARES]:
+        glyphs[name] = empty_glyph()
+
+    for name in engine_glyphs():
         glyphs[name] = empty_glyph()
 
     coordinates, coordinate_layers = coordinate_glyphs(lettering)
@@ -517,6 +529,9 @@ def build(path=OUTPUT):
     fb.setupCOLR(color_layers, version=0)
     fb.setupCPAL([reveal_palette()])
     fb.addOpenTypeFeatures(features(squares_by_content, highlighted_by_content, moves))
+    unrolled = DefaultTable("GSUB")
+    unrolled.data = repeat_round(fb.font["GSUB"].compile(fb.font))
+    fb.font["GSUB"] = unrolled
     fb.save(path)
     return path
 

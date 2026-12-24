@@ -151,11 +151,11 @@ def ownership_rules(offset, move_distance, hand_distance, turn_distance, back_to
     return rules
 
 
-def castling_slot_rules(first_slot, move_offset, gate_offset, backtrack):
+def castling_slot_rules(first_slot, move_offset, hand_offset, gate_offset, backtrack):
     rules = []
     for castle, (colour, rook_from, rook_to, _) in CASTLES.items():
         for square, content in ((rook_from, "empty"), (rook_to, f"{colour}R")):
             offset = first_slot + SQUARES.index(square)
-            known = {offset - move_offset: move_glyph(castle[:2], castle[2:]), offset - gate_offset: "gate.ok"}
+            known = {offset - move_offset: move_glyph(castle[:2], castle[2:]), offset - hand_offset: f"hand.{colour}K", offset - gate_offset: "gate.ok"}
             rules.append(f"  sub {backtrack(offset, known)} slot.{square}' lookup SET_{content};")
     return rules

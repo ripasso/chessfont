@@ -174,6 +174,7 @@
     <dl class="keys">
       <dt><kbd>space</kbd></dt><dd>hold to set up the board</dd>
       <dt><kbd>e2e4</kbd></dt><dd>move a piece (also e2-e4, e2 e4, e4xd5)</dd>
+      <dt><kbd>?</kbd></dt><dd>the font plays the next move</dd>
       <dt><kbd>e2</kbd></dt><dd>highlight a square</dd>
       <dt><kbd>backspace</kbd></dt><dd>take back</dd>
     </dl>
@@ -183,7 +184,7 @@
     </p>
   </section>
   <section class="stage">
-    <label for="board" hidden>Chessboard. Hold space to set it up, then type moves like e2e4.</label>
+    <label for="board" hidden>Chessboard. Hold space to set it up, then type moves like e2e4, or a question mark to have the font move.</label>
     <textarea id="board" spellcheck="false" autocomplete="off" autofocus placeholder="."></textarea>
     <div class="intro" aria-hidden="true">
       <div class="spacebar">SPACE</div>
@@ -205,14 +206,15 @@
   <div><h3><b>01</b>Read</h3><p>A ligature folds the four characters <code>e 2 e 4</code> into one move glyph. Holding space steps through twenty frames of an intro glyph before landing on the starting position.</p></div>
   <div><h3><b>02</b>Check</h3><p>Every move expands into a blank board. Patterns at fixed distances ask: is it your piece, does it move that way, is the path clear? An illegal move copies the old board and the line under it turns red.</p></div>
   <div><h3><b>03</b>Build</h3><p>The from-square empties, the to-square takes the moving piece, and every other square copies the same square on the previous board, exactly 70 glyphs back.</p></div>
-  <div><h3><b>04</b>Paint</h3><p>A kerning rule stacks each new board on top of the last, and COLR/CPAL colour layers draw the squares, pieces, coordinates and highlights.</p></div>
+  <div><h3><b>04</b>Reply</h3><p>Type <code>?</code> and every piece expands into all its moves. Patterns delete the illegal ones, turn the rest into scores for captures, danger and position, and erase all but the best.</p></div>
+  <div><h3><b>05</b>Paint</h3><p>A kerning rule stacks each new board on top of the last, and COLR/CPAL colour layers draw the squares, pieces, coordinates and highlights.</p></div>
 </section>
 <section class="use" id="use">
   <h2>Use the font yourself</h2>
   <ol>
     <li><a href="chess.ttf" download="ChessFont.ttf">Download ChessFont.ttf</a> and double-click it to install.</li>
     <li>Open an app whose text engine supports OpenType colour fonts: Keynote or TextEdit on a Mac, or any web page in Chrome, Safari or Firefox.</li>
-    <li>Pick ChessFont, type <code>#</code> (or hold space), then type moves like <code>e2e4</code>.</li>
+    <li>Pick ChessFont, type <code>#</code> (or hold space), then type moves like <code>e2e4</code>, with <code>?</code> after one to have the font answer.</li>
   </ol>
   <figure class="app-shot"><img src="media/keynote.png" alt="A Keynote slide whose only content is the text #e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1 set in ChessFont, drawn as a board after White castles"><figcaption>The same font in Keynote: one text box containing <code>#e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1</code>.</figcaption></figure>
   <p class="note">Microsoft Word for Mac loads the font but draws nothing: it doesn't paint COLR colour layers, which is where the squares and pieces live.</p>
