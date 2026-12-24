@@ -1,0 +1,24 @@
+name: apple
+on:
+  push:
+    branches: [krishna/cool-shannon-y4ea7h]
+jobs:
+  shape:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir out
+          swiftc -O .github/apple/shape.swift -o shape
+          ./shape chess.ttf out/textview.png | tee out/shape.txt
+      - if: always()
+        run: |
+          python3 -m venv v && v/bin/pip -q install selenium
+          sudo safaridriver --enable
+          python3 -m http.server 8765 >/dev/null 2>&1 &
+          sleep 2; v/bin/python .github/apple/browsers.py | tee out/browsers.txt
+          ls /Applications | grep -i 'keynote\|safari\|firefox' || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: out, path: out}
