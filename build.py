@@ -10,7 +10,7 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables.DefaultTable import DefaultTable
 from picosvg.svg import SVG
 
-from engine import ROUND, engine_glyphs, engine_lookups, repeat_round
+from engine import LAST_STEPS, ROUND, engine_glyphs, engine_lookups, repeat_round
 from legality import (
     FRESH,
     REMEMBERED,
@@ -187,18 +187,18 @@ def backtrack(offset, known):
     )
 
 
-def coordinate_glyphs(lettering):
+def coordinate_glyphs(lettering, suffix="coord", squares=SQUARES):
     glyphs, layers = {}, {}
     size = 46
-    for index, square in enumerate(SQUARES):
+    for index, square in enumerate(squares):
         dx, dy = square_offset(index)
         pieces = []
-        if square[1] == "1":
+        if index >= 56:
             pieces.append((square[0], dx + SQUARE - 14 - lettering.width(square[0], size), dy + 12, size))
-        if square[0] == "a":
+        if index % 8 == 0:
             pieces.append((square[1], dx + 12, dy + SQUARE - 12 - size, size))
         if pieces:
-            name = f"{square}.coord"
+            name = f"{square}.{suffix}"
             glyphs[name] = lettering.draw(pieces)
             layers[square] = (name, LIGHT_SQUARE if is_dark(index) else DARK_SQUARE)
     return glyphs, layers
@@ -247,7 +247,9 @@ def square_highlights(glyphs):
             ring.closePath()
         glyphs[f"sel.{square}.ring"] = ring.glyph()
         glyphs[f"sel.{square}"] = empty_glyph()
+        glyphs[f"sel.{square}.black"] = empty_glyph()
         color_layers[f"sel.{square}"] = [(f"sel.{square}.ring", SELECTED)]
+        color_layers[f"sel.{SQUARES[63 - index]}.black"] = [(f"sel.{square}.ring", SELECTED)]
     return color_layers
 
 
@@ -301,6 +303,25 @@ def reveal_lookups(typed_glyphs):
     return lines
 
 
+def seen_by_black(name):
+    square, content, *state = name.split(".")
+    return ".".join([square, content, "black"] + [s for s in state if s == "hl"])
+
+
+def turn_board_lookups(holding):
+    """After @ every board is shown from black's side: each turned square turns the next one."""
+    squares = [name for names in holding.values() for name in names]
+    rings = [f"sel.{square}" for square in SQUARES]
+    lines = [f"@TURNED = {glyph_class(dict.fromkeys(seen_by_black(name) for name in squares))};"]
+    lines.append(f"lookup turn_square useExtension {{ sub {glyph_class(squares)} by {glyph_class(seen_by_black(name) for name in squares)}; }} turn_square;")
+    lines.append(f"lookup turn_ring useExtension {{ sub {glyph_class(rings)} by {glyph_class(f'{ring}.black' for ring in rings)}; }} turn_ring;")
+    lines.append("lookup turn_board useExtension {")
+    lines.append("  sub [black @TURNED] @SQUARES' lookup turn_square;")
+    lines.append("  sub @TURNED @TURNS @MOVES @HANDS @GEOS @OWNS @GATES @SQUARES' lookup turn_square;")
+    lines.append("  sub @TURNED @TURNS sel_ring' lookup turn_ring;".replace("sel_ring", glyph_class(rings)))
+    return lines + ["} turn_board;"]
+
+
 def features(squares_by_content, highlighted_by_content, moves):
     remembered = [name for _, name in REMEMBERED.values()]
     holding = {content: squares_by_content[content] + highlighted_by_content[content] + [n for c, n in REMEMBERED.values() if c == content] for content in CONTENTS}
@@ -340,6 +361,7 @@ def features(squares_by_content, highlighted_by_content, moves):
     typed_glyphs = [char_glyph(c) for c in FILES + "12345678"] + list(SEPARATORS.values())
     typed_glyphs.append("question")
     typed = glyph_class(typed_glyphs)
+    lines.append("lookup play_black { sub at by black numbersign question; } play_black;")
     lines.append(f"@SEPARATORS = {glyph_class(SEPARATORS.values())};")
     lines.append(f"lookup KEEP {{ sub {typed} by {typed}; }} KEEP;")
     lines.append(f"lookup chain_typing {{ sub [numbersign {typed[1:-1]}] {typed}' lookup KEEP; }} chain_typing;")
@@ -454,12 +476,13 @@ def features(squares_by_content, highlighted_by_content, moves):
     lines.append("} play_moves;")
 
     lines += engine_lookups(squares_by_content, highlighted_by_content)
+    lines += turn_board_lookups(holding)
 
     lines.append(
-        "feature liga { lookup chain_typing; lookup reveal; lookup hide_earlier_reveals; lookup read_moves; "
+        "feature liga { lookup play_black; lookup chain_typing; lookup reveal; lookup hide_earlier_reveals; lookup read_moves; "
         + "".join(f"lookup {name}; " for name in held_space_rounds)
         + "lookup thin_out_questions; lookup drop_skipped; lookup absorb_separators_1; lookup absorb_separators_2; lookup open_by_book; "
-        "lookup select_square; lookup open_frames; lookup lay_start; " + "".join(f"lookup {name}; " for name in ROUND) + "} liga;"
+        "lookup select_square; lookup open_frames; lookup lay_start; " + "".join(f"lookup {name}; " for name in ROUND + LAST_STEPS) + "} liga;"
     )
     lines.append(f"feature kern {{ pos @HANDS -{BOARD_ADVANCE}; }} kern;")
     return "\n".join(lines) + "\n"
@@ -467,9 +490,9 @@ def features(squares_by_content, highlighted_by_content, moves):
 
 def build(path=OUTPUT):
     lettering = Lettering(LABEL_FONT)
-    glyphs = {".notdef": empty_glyph(), "space": empty_glyph(), "numbersign": empty_glyph(), "blank": empty_glyph()}
+    glyphs = {".notdef": empty_glyph(), "space": empty_glyph(), "numbersign": empty_glyph(), "blank": empty_glyph(), "at": empty_glyph(), "black": empty_glyph()}
     advances = {".notdef": 500}
-    cmap = {0x20: "space", 0x23: "numbersign", 0x3F: "question"}
+    cmap = {0x20: "space", 0x23: "numbersign", 0x3F: "question", 0x40: "at"}
     for char in FILES + "12345678":
         name = char_glyph(char)
         glyphs[name] = empty_glyph()
@@ -497,6 +520,11 @@ def build(path=OUTPUT):
     for square, (_, name) in REMEMBERED.items():
         glyphs[name] = empty_glyph()
     advances[REMEMBERED["h1"][1]] = BOARD_ADVANCE
+    # in a block of their own: shapers reject the font when the normal squares are not consecutive glyphs
+    for name in [name for by_content in (squares_by_content, highlighted_by_content) for names in by_content.values() for name in names]:
+        glyphs[seen_by_black(name)] = empty_glyph()
+        if name in advances:
+            advances[seen_by_black(name)] = BOARD_ADVANCE
     verdict_glyphs = ["geo.ok", "geo.no", "own.ok", "own.no", "gate.ok", "gate.illegal"]
     for name in [f"hand.{content}" for content in CONTENTS] + verdict_glyphs:
         glyphs[name] = empty_glyph()
@@ -512,7 +540,8 @@ def build(path=OUTPUT):
         glyphs[name] = empty_glyph()
 
     coordinates, coordinate_layers = coordinate_glyphs(lettering)
-    glyphs.update(coordinates)
+    black_coordinates, black_coordinate_layers = coordinate_glyphs(lettering, "coord.black", SQUARES[::-1])
+    glyphs.update({**coordinates, **black_coordinates})
     for content in CONTENTS:
         for index, square in enumerate(SQUARES):
             dx, dy = square_offset(index)
@@ -524,14 +553,16 @@ def build(path=OUTPUT):
             if tint not in glyphs:
                 glyphs[tint] = draw_rect(dx, dy, SQUARE)
             under = [(background, DARK_SQUARE if is_dark(index) else LIGHT_SQUARE)]
-            over = [coordinate_layers[square]] if square in coordinate_layers else []
+            over = []
             if content != "empty":
                 for layer, (colour, _) in enumerate(piece_shapes(content)):
                     placed = f"{name}.{layer}"
                     glyphs[placed] = shifted_copy(glyphs, f"{content}.layer{layer}", dx, dy)
                     over.append((placed, colour))
-            color_layers[name] = under + over
-            color_layers[f"{name}.hl"] = under + [(tint, LAST_MOVE)] + over
+            for shown, labels in ((name, coordinate_layers), (f"{SQUARES[63 - index]}.{content}.black", black_coordinate_layers)):
+                label = [labels[shown[:2]]] if shown[:2] in labels else []
+                color_layers[shown] = under + label + over
+                color_layers[f"{shown}.hl"] = under + [(tint, LAST_MOVE)] + label + over
     color_layers.update({name: color_layers[f"{square}.{content}"] for square, (content, name) in REMEMBERED.items()})
     color_layers.update(reveal_glyphs(glyphs, coordinate_layers))
     for step in range(REVEAL_STEPS):

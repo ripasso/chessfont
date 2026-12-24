@@ -174,6 +174,8 @@
     <p class="detail">The board is a single line of text. Ligatures read your moves, chained substitutions check they're legal and build the next position, and a colour table paints the squares. This page has no scripts: your browser's text shaper is the engine.</p>
     <dl class="keys">
       <dt><kbd>space</kbd></dt><dd>hold to set up the board</dd>
+      <dt><kbd>#</kbd></dt><dd>play white</dd>
+      <dt><kbd>@</kbd></dt><dd>play black: the board turns and the font opens</dd>
       <dt><kbd>e2e4</kbd></dt><dd>move a piece (also e2-e4, e2 e4, e4xd5)</dd>
       <dt><kbd>?</kbd></dt><dd>the font plays the next move</dd>
       <dt><kbd>e2</kbd></dt><dd>highlight a square</dd>
@@ -185,12 +187,12 @@
     </p>
   </section>
   <section class="stage">
-    <label for="board" hidden>Chessboard. Hold space to set it up, then type moves like e2e4, or a question mark to have the font move.</label>
+    <label for="board" hidden>Chessboard. Hold space or type a hash to play white, or type an at sign to play black, then type moves like e2e4, or a question mark to have the font move.</label>
     <textarea id="board" spellcheck="false" autocomplete="off" autofocus placeholder="."></textarea>
     <div class="intro" aria-hidden="true">
       <div class="spacebar">SPACE</div>
       <p>Hold space to set up the board</p>
-      <small>or type # to skip</small>
+      <small>or type # to play white, @ to play black</small>
     </div>
   </section>
 </main>
@@ -216,7 +218,7 @@
   <ol>
     <li><a href="chess.ttf" download="ChessFont.ttf">Download ChessFont.ttf</a> and double-click it to install.</li>
     <li>Open an app whose text engine supports OpenType colour fonts: Keynote or TextEdit on a Mac, or any web page in Chrome, Safari or Firefox.</li>
-    <li>Pick ChessFont, type <code>#</code> (or hold space), then type moves like <code>e2e4</code>, with <code>?</code> after one to have the font answer.</li>
+    <li>Pick ChessFont, type <code>#</code> to play white (or hold space) or <code>@</code> to play black, then type moves like <code>e2e4</code>, with <code>?</code> after one to have the font answer.</li>
   </ol>
   <figure class="app-shot"><img src="media/keynote.png" alt="A Keynote slide whose only content is the text #e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1 set in ChessFont, drawn as a board after White castles"><figcaption>The same font in Keynote: one text box containing <code>#e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1</code>.</figcaption></figure>
   <p class="note">Microsoft Word for Mac loads the font but draws nothing: it doesn't paint COLR colour layers, which is where the squares and pieces live.</p>

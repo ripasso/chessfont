@@ -53,7 +53,7 @@ class Font:
         glyphs = self.glyphs(text)
         if glyphs[-1].endswith(".over"):
             return None
-        left = [name[:2] for name in glyphs[-65:-1] if name.endswith(".empty.hl")]
+        left = [name[:2] for name in glyphs[-65:-1] if name.endswith(".hl") and ".empty" in name]
         reached = [name[:2] for name in glyphs[-65:-1] if name.endswith(".hl") and ".empty" not in name]
         assert len(left) == len(reached) == 1, (text, glyphs[-65:])
         return left[0] + reached[0]
@@ -130,6 +130,15 @@ def check_engine(font):
     assert font.reply("#e2e4a7a6b1c3b7b6a2a3h7h5g2g3h5h4a3a4h4h3?") == "f1h3"
     uncovered = "#e2e4e7e5e1e2a7a6e2e3a6a5e3d3a5a4d3c4a4a3c4b5a8a5b5b4a5e5c2c3e5h5c3c4d7d6c4c5h5h4b4b5h4h5b5a5b7b5?"
     assert font.reply(uncovered) != "c5b6"
+
+    # @ turns the board and opens for white; everything else stays as it is after #
+    turned = font.glyphs("@e7e5?g8f6?")
+    assert (contents(turned), turned[-1]) == (contents(font.glyphs("#e2e4e7e5?g8f6?")), "turn.b.show")
+    assert all(".black" in name for name in turned if name[0] in "abcdefgh" and name[1] in "12345678")
+    assert font.glyphs("@e7")[-1] == "sel.e7.black"
+    assert font.reply("@") == "e2e4"
+    assert not any(".black" in name for name in font.glyphs("#e2e4?"))
+    assert font.typing_is_unsafe_to_split("@e7e5?")
 
     # separators and moves typed after a reply, and a whole game against itself
     assert font.reply("# e2-e4 ? ") == font.reply("#e2e4?")

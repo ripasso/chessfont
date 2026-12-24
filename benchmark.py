@@ -43,6 +43,7 @@ def play(job):
                 except (AssertionError, MemoryError):
                     move = None
                 if move is None:
+                    print(f"  no reply after {text.count('?') - 1} replies: {text}", flush=True)
                     return "no reply", 0
             else:
                 if opening or rng.random() < random_share:

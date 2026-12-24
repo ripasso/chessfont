@@ -629,10 +629,11 @@ THINK_STEPS = [
     *["improve", "beat_neighbour", "tidy_neighbours", "beat_best", "tidy_scores", "choose", "simplify", "take_passed", "leave_square", "reach_square", "forget", "restore", "pass_turn", "finish"],
 ]
 ROUND = PLAY_STEPS + THINK_STEPS
+LAST_STEPS = ["turn_board"]
 
 
 def repeat_round(gsub):
-    """Run the round, listed once at the end of the feature, MAX_REPLIES times and then play the last reply.
+    """Run the round, listed once near the end of the feature, MAX_REPLIES times, then play the last reply and finish up.
 
     Every repeat is an entry in the lookup list that points at the same lookup, so it costs four bytes a step.
     """
@@ -643,8 +644,8 @@ def repeat_round(gsub):
     tag, feature = struct.unpack_from(">4sH", gsub, features + 2)
     [index_count] = struct.unpack_from(">H", gsub, features + feature + 2)
     indices = struct.unpack_from(f">{index_count}H", gsub, features + feature + 4)
-    before, steps = indices[: -len(ROUND)], indices[-len(ROUND) :]
-    repeated = steps * MAX_REPLIES + steps[: len(PLAY_STEPS)]
+    before, steps, last = indices[: -len(ROUND + LAST_STEPS)], indices[-len(ROUND + LAST_STEPS) : -len(LAST_STEPS)], indices[-len(LAST_STEPS) :]
+    repeated = steps * MAX_REPLIES + steps[: len(PLAY_STEPS)] + last
     indices = [*before, *range(len(offsets), len(offsets) + len(repeated))]
     feature_list = struct.pack(f">H4sHHH{len(indices)}H", 1, tag, 8, 0, len(indices), *indices)
     lookup_list_size = 2 + 2 * (len(offsets) + len(repeated))
