@@ -11,14 +11,23 @@ from fontTools.ttLib.tables.DefaultTable import DefaultTable
 from picosvg.svg import SVG
 
 from engine import ROUND, engine_glyphs, engine_lookups, repeat_round
-from legality import castling_slot_rules, geometry_rules, hand_promotion_rules, legality_classes, ownership_rules
+from legality import (
+    FRESH,
+    REMEMBERED,
+    castling_slot_rules,
+    geometry_rules,
+    hand_promotion_rules,
+    legality_classes,
+    ownership_rules,
+    passant_slot_rules,
+)
 
 SQUARE = 250
 BOARD = SQUARE * 8
 BOARD_ADVANCE = BOARD + SQUARE // 2
 ASCENT, DESCENT = BOARD + 100, -400
 SVG_SIZE = 45
-RULES_PER_SUBTABLE = 8
+RULES_PER_SUBTABLE = 16
 MOVES_PER_SUBTABLE = 500
 HERE = Path(__file__).parent
 PIECES_DIR = HERE / "pieces-svg"
@@ -48,6 +57,9 @@ FRAME_MOVE, FRAME_HAND, FRAME_GEO, FRAME_OWN, FRAME_GATE, FRAME_FIRST_SLOT = ran
 FRAME_TURN = FRAME_FIRST_SLOT + 64
 FRAME_LENGTH = FRAME_TURN + 1
 SEPARATORS = {" ": "space", "-": "hyphen", ",": "comma", "x": "x"}
+# a font too short for the engine still opens: CoreText gives a few typed characters too little room to think
+BOOK = ["e2e4", "e7e5", "g1f3", "b8c6"]
+FULL_SPEED_RUN, FULL_SPEED_SPACED_RUN = 4, 10
 MOVE_JOINERS = ["", "hyphen", "x", "space"]
 
 LIGHT_SQUARE, DARK_SQUARE, WHITE_PIECE, INK, SPEED_LINES, LABEL, WARNING, SELECTED, LAST_MOVE = range(9)
@@ -142,7 +154,8 @@ def content_of(piece):
 
 
 def start_glyphs():
-    return [f"{SQUARES[index]}.{content_of(piece)}" for index, piece in enumerate("".join(START_POSITION))]
+    names = [f"{SQUARES[index]}.{content_of(piece)}" for index, piece in enumerate("".join(START_POSITION))]
+    return [f"{name}.fresh" if name[:2] in FRESH else name for name in names]
 
 
 def move_glyph(origin, target):
@@ -289,10 +302,12 @@ def reveal_lookups(typed_glyphs):
 
 
 def features(squares_by_content, highlighted_by_content, moves):
+    remembered = [name for _, name in REMEMBERED.values()]
+    holding = {content: squares_by_content[content] + highlighted_by_content[content] + [n for c, n in REMEMBERED.values() if c == content] for content in CONTENTS}
     lines = [
         "languagesystem DFLT dflt;",
         "languagesystem latn dflt;",
-        f"@SQUARES = {glyph_class(name for by_content in (squares_by_content, highlighted_by_content) for names in by_content.values() for name in names)};",
+        f"@SQUARES = {glyph_class(name for names in holding.values() for name in names)};",
         f"@MOVES = {glyph_class(move_glyph(o, t) for o, t in moves)};",
         f"@HANDS = {glyph_class(f'hand.{content}' for content in CONTENTS)};",
         "@GEOS = [geo.ok geo.no];",
@@ -305,7 +320,7 @@ def features(squares_by_content, highlighted_by_content, moves):
     for side in SIDES:
         lines.append(f"@{side.upper()}_TO_MOVE = {glyph_class(t for t in TURNS if t.startswith(f'turn.{side}.'))};")
     for content in CONTENTS:
-        lines.append(f"@HOLDING_{content} = {glyph_class(squares_by_content[content] + highlighted_by_content[content])};")
+        lines.append(f"@HOLDING_{content} = {glyph_class(holding[content])};")
     for square in SQUARES:
         lines.append(f"@FROM_{square} = {glyph_class(move_glyph(o, t) for o, t in moves if o == square)};")
         lines.append(f"@TO_{square} = {glyph_class(move_glyph(o, t) for o, t in moves if t == square)};")
@@ -313,7 +328,8 @@ def features(squares_by_content, highlighted_by_content, moves):
         lines.append(f"lookup SET_{content} {{ sub @SLOTS by {glyph_class(squares_by_content[content])}; }} SET_{content};")
         lines.append(f"lookup MARK_{content} {{ sub @SLOTS by {glyph_class(highlighted_by_content[content])}; }} MARK_{content};")
         lines.append(f"lookup HOLD_{content} {{ sub hand by hand.{content}; }} HOLD_{content};")
-    lines += legality_classes({content: squares_by_content[content] + highlighted_by_content[content] for content in CONTENTS}, moves)
+    lines.append(f"lookup REMEMBER {{ sub {glyph_class(f'slot.{square}' for square in REMEMBERED)} by {glyph_class(remembered)}; }} REMEMBER;")
+    lines += legality_classes(holding, moves)
     for stage, verdicts in (("GATE", ("ok", "illegal")), ("GEO", ("ok", "no")), ("OWN", ("ok", "no"))):
         for verdict in verdicts:
             glyph = stage.lower()
@@ -345,6 +361,17 @@ def features(squares_by_content, highlighted_by_content, moves):
             lines.append(f"  sub numbersign {' '.join(['space'] * run)} by numbersign;")
         lines.append(f"}} {name};")
 
+    # shortcut: only one ? in three of a long run gets a reply, or every second when spaced, because shapers allow
+    # too little work per typed character for more
+    lines.append("lookup skip_question { sub question by skipped; } skip_question;")
+    lines.append("lookup thin_out_questions {")
+    lines.append("  ignore sub skipped skipped question', skipped @SEPARATORS question';")
+    lines.append("  sub skipped question' lookup skip_question;")
+    lines.append(f"  sub {'[question skipped] ' * (FULL_SPEED_RUN - 1)} question question' lookup skip_question;")
+    lines.append(f"  sub {'[question skipped] @SEPARATORS ' * (FULL_SPEED_SPACED_RUN - 1)} question @SEPARATORS question' lookup skip_question;")
+    lines.append("} thin_out_questions;")
+    lines.append("lookup drop_skipped { sub skipped by NULL; } drop_skipped;")
+
     for round_number in (1, 2):
         lines.append(f"lookup absorb_separators_{round_number} useExtension {{")
         for number, glyph in enumerate(["numbersign", "question"] + [move_glyph(o, t) for o, t in moves]):
@@ -357,6 +384,14 @@ def features(squares_by_content, highlighted_by_content, moves):
     for square in SQUARES:
         lines.append(f"  sub {char_glyph(square[0])} {char_glyph(square[1])} by sel.{square};")
     lines.append("} select_square;")
+
+    for number, move in enumerate(BOOK):
+        lines.append(f"lookup BOOK_{number} {{ sub question by {move_glyph(move[:2], move[2:])}; }} BOOK_{number};")
+    lines.append("lookup open_by_book {")
+    for number in range(len(BOOK)):
+        played = " ".join(["numbersign"] + [move_glyph(move[:2], move[2:]) for move in BOOK[:number]])
+        lines.append(f"  sub {played} question' lookup BOOK_{number};")
+    lines.append("} open_by_book;")
 
     lines.append("lookup open_frames useExtension {")
     for origin, target in moves:
@@ -381,6 +416,7 @@ def features(squares_by_content, highlighted_by_content, moves):
     rules.append(f"  sub {backtrack(FRAME_GATE, verdicts)} gate' lookup GATE_ok;")
     rules.append("  sub gate' lookup GATE_illegal;")
     rules += castling_slot_rules(FRAME_FIRST_SLOT, FRAME_MOVE, FRAME_HAND, FRAME_GATE, backtrack)
+    rules += passant_slot_rules(FRAME_FIRST_SLOT, FRAME_MOVE, FRAME_HAND, FRAME_GATE, back_to_previous_board, backtrack)
 
     for index, square in enumerate(SQUARES):
         offset = FRAME_FIRST_SLOT + index
@@ -392,6 +428,12 @@ def features(squares_by_content, highlighted_by_content, moves):
         for content in CONTENTS:
             context = backtrack(offset, {move: f"@TO_{square}", hand: f"hand.{content}", gate: "gate.ok"})
             rules.append(f"  sub {context} slot.{square}' lookup MARK_{content};")
+    for square, (content, name) in REMEMBERED.items():
+        offset = FRAME_FIRST_SLOT + SQUARES.index(square)
+        known = {FRAME_LENGTH: name}
+        if content == "empty":
+            known[offset - FRAME_GATE] = "gate.illegal"
+        rules.append(f"  sub {backtrack(offset, known)} slot.{square}' lookup REMEMBER;")
     for content in CONTENTS:
         context = " ".join([f"@HOLDING_{content}"] + ["@ANY"] * (FRAME_LENGTH - 1))
         rules.append(f"  sub {context} @SLOTS' lookup SET_{content};")
@@ -416,7 +458,7 @@ def features(squares_by_content, highlighted_by_content, moves):
     lines.append(
         "feature liga { lookup chain_typing; lookup reveal; lookup hide_earlier_reveals; lookup read_moves; "
         + "".join(f"lookup {name}; " for name in held_space_rounds)
-        + "lookup absorb_separators_1; lookup absorb_separators_2; "
+        + "lookup thin_out_questions; lookup drop_skipped; lookup absorb_separators_1; lookup absorb_separators_2; lookup open_by_book; "
         "lookup select_square; lookup open_frames; lookup lay_start; " + "".join(f"lookup {name}; " for name in ROUND) + "} liga;"
     )
     lines.append(f"feature kern {{ pos @HANDS -{BOARD_ADVANCE}; }} kern;")
@@ -452,6 +494,9 @@ def build(path=OUTPUT):
                 by_content[content].append(name)
                 if square == "h1":
                     advances[name] = BOARD_ADVANCE
+    for square, (_, name) in REMEMBERED.items():
+        glyphs[name] = empty_glyph()
+    advances[REMEMBERED["h1"][1]] = BOARD_ADVANCE
     verdict_glyphs = ["geo.ok", "geo.no", "own.ok", "own.no", "gate.ok", "gate.illegal"]
     for name in [f"hand.{content}" for content in CONTENTS] + verdict_glyphs:
         glyphs[name] = empty_glyph()
@@ -460,7 +505,7 @@ def build(path=OUTPUT):
     moves = [(origin, target) for origin in SQUARES for target in SQUARES if origin != target]
     for origin, target in moves:
         glyphs[move_glyph(origin, target)] = empty_glyph()
-    for name in ["frame", "hand", "geo", "own", "gate", "turn", "turn.start"] + [f"slot.{square}" for square in SQUARES]:
+    for name in ["frame", "hand", "geo", "own", "gate", "turn", "turn.start", "skipped"] + [f"slot.{square}" for square in SQUARES]:
         glyphs[name] = empty_glyph()
 
     for name in engine_glyphs():
@@ -487,6 +532,7 @@ def build(path=OUTPUT):
                     over.append((placed, colour))
             color_layers[name] = under + over
             color_layers[f"{name}.hl"] = under + [(tint, LAST_MOVE)] + over
+    color_layers.update({name: color_layers[f"{square}.{content}"] for square, (content, name) in REMEMBERED.items()})
     color_layers.update(reveal_glyphs(glyphs, coordinate_layers))
     for step in range(REVEAL_STEPS):
         advances[f"reveal.{step}"] = BOARD_ADVANCE

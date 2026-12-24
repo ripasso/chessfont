@@ -6,6 +6,13 @@ CASTLES = {
     "e8g8": ("b", "h8", "f8", ["f8", "g8"]),
     "e8c8": ("b", "a8", "d8", ["b8", "c8", "d8"]),
 }
+FRESH = {"e1": "wK", "a1": "wR", "h1": "wR", "e8": "bK", "a8": "bR", "h8": "bR"}
+# what a square remembers besides its content: a king or rook that has not moved, or a pawn that just passed over it
+REMEMBERED = {
+    **{square: (content, f"{square}.{content}.fresh") for square, content in FRESH.items()},
+    **{f"{file}{rank}": ("empty", f"{file}{rank}.empty.passant") for rank in (6, 3) for file in FILES},
+}
+PASSANT = {square: name for square, (content, name) in REMEMBERED.items() if content == "empty"}
 PAWN_DIRECTION = {"w": 1, "b": -1}
 PAWN_START_RANK = {"w": 2, "b": 7}
 PROMOTION_RANK = {"w": 8, "b": 1}
@@ -127,9 +134,13 @@ def geometry_rules(offset, move_distance, hand_distance, back_to_previous_board,
                 known.update({board(square): "@EMPTY" for square in between + [target]})
             else:
                 known[board(target)] = f"@{ENEMY[colour].upper()}_PIECES"
+                if target in PASSANT:
+                    passant = {**known, board(target): PASSANT[target]}
+                    rules.append(f"  sub {backtrack(offset, passant)} geo' lookup GEO_ok;")
             rules.append(f"  sub {backtrack(offset, known)} geo' lookup GEO_ok;")
     for castle, (colour, rook_from, _, between) in CASTLES.items():
-        known = {move_distance: move_glyph(castle[:2], castle[2:]), hand_distance: f"hand.{colour}K", board(rook_from): f"{rook_from}.{colour}R"}
+        known = {move_distance: move_glyph(castle[:2], castle[2:]), hand_distance: f"hand.{colour}K", board(rook_from): REMEMBERED[rook_from][1]}
+        known[board(castle[:2])] = REMEMBERED[castle[:2]][1]
         known.update({board(square): "@EMPTY" for square in between})
         rules.append(f"  sub {backtrack(offset, known)} geo' lookup GEO_ok;")
     rules.append("  sub geo' lookup GEO_no;")
@@ -158,4 +169,19 @@ def castling_slot_rules(first_slot, move_offset, hand_offset, gate_offset, backt
             offset = first_slot + SQUARES.index(square)
             known = {offset - move_offset: move_glyph(castle[:2], castle[2:]), offset - hand_offset: f"hand.{colour}K", offset - gate_offset: "gate.ok"}
             rules.append(f"  sub {backtrack(offset, known)} slot.{square}' lookup SET_{content};")
+    return rules
+
+
+def passant_slot_rules(first_slot, move_offset, hand_offset, gate_offset, back_to_previous_board, backtrack):
+    """A double step leaves its mark on the square passed over; capturing there also empties the passed pawn's square."""
+    rules = []
+    for colour in "wb":
+        for kind, origin, target, between in pawn_moves(colour):
+            taken = f"{target[0]}{origin[1]}"
+            for changed, change in [(square, "REMEMBER") for square in between] + [(taken, "SET_empty")] * (kind == "capture" and target in PASSANT):
+                offset = first_slot + SQUARES.index(changed)
+                known = {offset - move_offset: move_glyph(origin, target), offset - hand_offset: f"hand.{colour}P", offset - gate_offset: "gate.ok"}
+                if changed == taken:
+                    known[back_to_previous_board(offset, SQUARES.index(target))] = PASSANT[target]
+                rules.append(f"  sub {backtrack(offset, known)} slot.{changed}' lookup {change};")
     return rules

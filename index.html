@@ -87,6 +87,7 @@
     font-size: min(40cqw, 36cqh);
     line-height: 2.5;
     text-align: center;
+    text-indent: 0.125em; /* balances the gap the font leaves right of the board */
     white-space: pre;
     overflow: hidden;
   }
@@ -197,7 +198,8 @@
   <video src="media/demo.mp4" poster="media/poster.png" autoplay muted loop playsinline controls></video>
   <div class="shots">
     <figure><img src="media/reveal.png" alt="The board halfway through its intro: squares washing in from the corner, pieces dropping onto the first files"><figcaption>Holding space: each keystroke is one frame of the intro.</figcaption></figure>
-    <figure><img src="media/game.png" alt="An Italian Game in progress with the last move tinted"><figcaption>A game in progress. The last move stays tinted.</figcaption></figure>
+    <figure><img src="media/game.png" alt="An Italian Game after the font's bishop reply, with its move tinted"><figcaption>Type <code>?</code> after your move and the font answers. Its move stays tinted.</figcaption></figure>
+    <figure><img src="media/reply.png" alt="The font has castled kingside as black"><figcaption>It knows the special moves too: here it castles.</figcaption></figure>
     <figure><img src="media/illegal.png" alt="The board refusing an illegal queen move, with the turn line in red"><figcaption>Illegal moves are refused, and the line under the board turns red.</figcaption></figure>
   </div>
 </section>
