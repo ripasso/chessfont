@@ -20,7 +20,7 @@ Not handled yet: the font does not stop you leaving your own king in check, or c
 | --- | --- | --- | --- |
 | ![](media/reveal.png) | ![](media/game.png) | ![](media/reply.png) | ![](media/illegal.png) |
 
-The same demo in full quality is in [`media/demo.mp4`](media/demo.mp4).
+The same demo in full quality, with sound, is in [`media/demo.mp4`](media/demo.mp4).
 
 ## Use the font
 
