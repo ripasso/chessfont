@@ -1,6 +1,8 @@
 # ChessFont
 
-![Typing moves in ChessFont: the engine inside the font answers each ?, first in a browser, then in Keynote](media/demo.gif)
+![Typing moves in ChessFont: the engine inside the font answers each ?, first in Keynote, then on the website](media/demo.gif)
+
+**[Play it in your browser](https://ripasso.github.io/chessfont/)**, or [download the font](chess.ttf) and use it in your own apps.
 
 A font that plays chess. Hold the space bar and the font sets up the board: each space is one frame of an intro, squares washing in from the corner and pieces dropping onto their files, and the twentieth becomes the starting position. Typing `#` skips straight to it. Then type moves as from-square and to-square, like `e2e4`, `e2-e4`, `e2 e4` or `e4xd5`, with spaces or commas between moves if you like, in upper or lower case. Typing a square outlines it, and the last move's squares stay tinted. Coordinates run along the edges, and the line under the board says whose turn it is. There is no JavaScript involved: it is all OpenType substitution rules (GSUB), with a colour table (COLR/CPAL) painting the squares and pieces.
 
@@ -18,7 +20,7 @@ Not handled yet: the font does not stop you leaving your own king in check, or c
 | --- | --- | --- | --- |
 | ![](media/reveal.png) | ![](media/game.png) | ![](media/reply.png) | ![](media/illegal.png) |
 
-A longer demo is in [`media/demo.mp4`](media/demo.mp4).
+The same demo in full quality is in [`media/demo.mp4`](media/demo.mp4).
 
 ## Use the font
 
