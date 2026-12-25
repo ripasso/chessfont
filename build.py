@@ -158,6 +158,12 @@ def start_glyphs():
     return [f"{name}.fresh" if name[:2] in FRESH else name for name in names]
 
 
+def opened_glyphs():
+    """The board after 1. e4, which @ starts from: a lone @ earns too little shaping work in Apple's apps to play it."""
+    played = {"e2": "e2.empty.hl", "e3": REMEMBERED["e3"][1], "e4": "e4.wP.hl"}
+    return [played.get(name[:2], name) for name in start_glyphs()]
+
+
 def move_glyph(origin, target):
     return f"mv.{origin}{target}"
 
@@ -361,7 +367,7 @@ def features(squares_by_content, highlighted_by_content, moves):
     typed_glyphs = [char_glyph(c) for c in FILES + "12345678"] + list(SEPARATORS.values())
     typed_glyphs.append("question")
     typed = glyph_class(typed_glyphs)
-    lines.append("lookup play_black { sub at by black numbersign question; } play_black;")
+    lines.append("lookup play_black { sub at by black numbersign; } play_black;")
     lines.append(f"@SEPARATORS = {glyph_class(SEPARATORS.values())};")
     lines.append(f"lookup KEEP {{ sub {typed} by {typed}; }} KEEP;")
     lines.append(f"lookup chain_typing {{ sub [numbersign {typed[1:-1]}] {typed}' lookup KEEP; }} chain_typing;")
@@ -410,6 +416,9 @@ def features(squares_by_content, highlighted_by_content, moves):
     for number, move in enumerate(BOOK):
         lines.append(f"lookup BOOK_{number} {{ sub question by {move_glyph(move[:2], move[2:])}; }} BOOK_{number};")
     lines.append("lookup open_by_book {")
+    for number in range(1, len(BOOK)):
+        played = " ".join([move_glyph(move[:2], move[2:]) for move in BOOK[1:number]] + ["question' lookup"])
+        lines.append(f"  sub black numbersign {played} BOOK_{number};")
     for number in range(len(BOOK)):
         played = " ".join(["numbersign"] + [move_glyph(move[:2], move[2:]) for move in BOOK[:number]])
         lines.append(f"  sub {played} question' lookup BOOK_{number};")
@@ -421,7 +430,14 @@ def features(squares_by_content, highlighted_by_content, moves):
     lines.append("  sub question by think;")
     lines.append("} open_frames;")
 
-    lines.append(f"lookup lay_start {{ sub numbersign by {' '.join(start_glyphs())} turn.start; }} lay_start;")
+    lines.append(f"lookup LAY_START {{ sub numbersign by {' '.join(start_glyphs())} turn.start; }} LAY_START;")
+    for shown in ("hide", "show"):
+        lines.append(f"lookup LAY_OPENED_{shown} {{ sub numbersign by {' '.join(opened_glyphs())} turn.b.{shown}; }} LAY_OPENED_{shown};")
+    lines.append("lookup lay_start {")
+    lines.append("  sub black numbersign' lookup LAY_OPENED_hide [@MOVES think];")
+    lines.append("  sub black numbersign' lookup LAY_OPENED_show;")
+    lines.append("  sub numbersign' lookup LAY_START;")
+    lines.append("} lay_start;")
     lines.append(f"lookup lay_frame {{ sub frame by hand geo own gate {' '.join(f'slot.{square}' for square in SQUARES)} turn; }} lay_frame;")
 
     rules = hand_promotion_rules(FRAME_HAND, FRAME_HAND - FRAME_MOVE, back_to_previous_board, backtrack)

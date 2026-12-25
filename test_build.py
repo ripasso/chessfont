@@ -136,7 +136,9 @@ def check_engine(font):
     assert (contents(turned), turned[-1]) == (contents(font.glyphs("#e2e4e7e5?g8f6?")), "turn.b.show")
     assert all(".black" in name for name in turned if name[0] in "abcdefgh" and name[1] in "12345678")
     assert font.glyphs("@e7")[-1] == "sel.e7.black"
-    assert font.reply("@") == "e2e4"
+    assert len(font.glyphs("@")) == 66, "a lone @ must stay cheap: Apple's shaper gives one character little work"
+    assert contents(font.glyphs("@")) == contents(font.glyphs("#e2e4"))
+    assert contents(font.glyphs("@?")) == contents(font.glyphs("#e2e4?"))
     assert not any(".black" in name for name in font.glyphs("#e2e4?"))
     assert font.typing_is_unsafe_to_split("@e7e5?")
 
