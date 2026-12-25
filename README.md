@@ -1,6 +1,6 @@
 # ChessFont
 
-![Typing moves in ChessFont: the engine inside the font answers each ?, first in Keynote, then on the website](media/demo.gif)
+![Typing moves in ChessFont: the engine inside the font answers each ?, first in a text box in a Mac app, then on the website](media/demo.gif)
 
 **[Play it in your browser](https://ripasso.github.io/chessfont/)**, or [download the font](chess.ttf) and use it in your own apps.
 
@@ -24,9 +24,9 @@ The same demo in full quality, with sound, is in [`media/demo.mp4`](media/demo.m
 
 ## Use the font
 
-Download [`chess.ttf`](chess.ttf) and install it. It plays in any app whose text engine supports OpenType colour (COLR) fonts: Chrome, Safari and Firefox, and on a Mac, Keynote and TextEdit. Type `#` to play white (or hold space) or `@` to play black, then type moves.
+Download [`chess.ttf`](chess.ttf) and install it. It plays in any app whose text engine supports OpenType colour (COLR) fonts: Chrome, Safari and Firefox, word processors like TextEdit, and slide apps like Keynote. Type `#` to play white (or hold space) or `@` to play black, then type moves.
 
-![ChessFont in a Keynote text box, after the font answered castling with a knight move](media/keynote.png)
+![ChessFont in an ordinary text box, after the font answered castling with a knight move](media/keynote.png)
 
 Keynote shows the board while you edit, but leaves it out when it exports slides as pictures or PDF. Take a screenshot instead.
 
