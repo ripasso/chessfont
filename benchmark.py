@@ -32,7 +32,7 @@ def play(job):
         stockfish.configure({"UCI_LimitStrength": True, "UCI_Elo": rating, "Threads": 1, "Hash": 16})
         while not board.is_game_over(claim_draw=True):
             # the font has no en passant and always promotes to a queen, so nobody plays anything else
-            choices = [m for m in board.legal_moves if not board.is_en_passant(m) and m.promotion in (None, chess.QUEEN)]
+            choices = [m for m in board.legal_moves if m.promotion in (None, chess.QUEEN)]
             if not choices:
                 return "stuck", 0.5
             opening = board.ply() < 2
@@ -43,6 +43,7 @@ def play(job):
                 except (AssertionError, MemoryError):
                     move = None
                 if move is None:
+                    print(f"  no reply after {text.count('?') - 1} replies: {text}", flush=True)
                     return "no reply", 0
             else:
                 if opening or rng.random() < random_share:

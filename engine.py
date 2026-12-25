@@ -9,23 +9,27 @@ distance it spans, so steps read neighbours wherever possible and delete what is
 
 import struct
 
-from legality import FILES, SQUARES, coords, glyph_class, is_diagonal, is_king_step, is_knight_move, is_straight, path_between
+from legality import FILES, REMEMBERED, SQUARES, coords, glyph_class, is_diagonal, is_king_step, is_knight_move, is_straight, path_between
 
 # shortcut: a font cannot loop, so replies per game are capped here; raise it if longer games matter
 MAX_REPLIES = 120
 
-VALUES = {"_": 0, "P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 30}
+# F is a rook and G a king that has not moved, and x an empty square that a pawn just passed over
+VALUES = {"_": 0, "P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 30, "x": 1, "F": 5, "G": 30}
+CASTLING_BONUS = 6
 ATTACKER_VALUES = [0, 1, 3, 5, 9, 0]
 UNDO, CHECK, MATE = -14, 1, 101
 SCORE_LOW, SCORE_HIGH = -90, 490
+SCORE_BUCKET = 24
 
 # pawns are P when they head the way their side does for white, and D (own, down) or U (enemy, up) for black
-EMPTY, OWN, ENEMY = "_", ["oP", "oD", "oN", "oB", "oR", "oQ", "oK"], ["eP", "eU", "eN", "eB", "eR", "eQ", "eK"]
+EMPTY, PASSED, OWN, ENEMY = "_", "x", ["oP", "oD", "oN", "oB", "oR", "oF", "oQ", "oK", "oG"], ["eP", "eU", "eN", "eB", "eR", "eF", "eQ", "eK", "eG"]
+OPEN = [EMPTY, PASSED]
 FREE = 0
-LINE, UNDOES, EMPTY_BARRED = 1, 2, 3
+LINE, UNDOES, EMPTY_BARRED, PAWNS_ONLY = 1, 2, 3, 4
 CHECKER, ENEMY_BARRED = 1, 2
 CORNERED = 1
-MARKS = {EMPTY: 4, **{piece: 5 for piece in OWN}, **{piece: 3 for piece in ENEMY}}
+MARKS = {EMPTY: 4, PASSED: 5, **{piece: 5 for piece in OWN}, **{piece: 3 for piece in ENEMY}}
 
 STRIDE = 10
 WALLS_ABOVE, WALLS_BELOW = 11, 9
@@ -33,7 +37,7 @@ STRAIGHT = {1: 1, -1: 1, STRIDE: 2, -STRIDE: 2}
 DIAGONAL = {STRIDE + 1: 3, -STRIDE - 1: 3, STRIDE - 1: 4, -STRIDE + 1: 4}
 KNIGHT = [8, 12, 19, 21, -8, -12, -19, -21]
 COLOURS = [colour + piece for colour in "wb" for piece in "PNBRQK"]
-WOKEN = {side: [f"{side}.{content}" for content in ["empty", "left", *COLOURS]] for side in "wb"}
+WOKEN = {side: [f"{side}.{content}" for content in ["empty", "left", "passant", *COLOURS, "wF", "wG", "bF", "bG"]] for side in "wb"}
 WALLS = ["wall.w", "wall.b"]
 FRONT = ["side.w", "side.b", "chk", "chk.one", "chk.two"]
 
@@ -48,7 +52,7 @@ def is_own(content):
 
 STATES = [
     (content, mark, attacker, support, check)
-    for content in [EMPTY] + OWN + ENEMY
+    for content in OPEN + OWN + ENEMY
     for mark in range(MARKS[content])
     for attacker in range(6)
     for support in range(3 if attacker else 1)
@@ -61,20 +65,24 @@ def cells(test):
 
 
 def piece_of(content):
-    return "P" if content[-1] in "DU" else content[-1]
+    return {"D": "P", "U": "P", "F": "R", "G": "K"}.get(content[-1], content[-1])
 
 
 def target_code(content, mark, attacker, support, check=0):
-    piece = piece_of(content)
+    piece = content[-1] if content[-1] in "FG" else piece_of(content)
     if is_own(content):
         return "o" + piece
+    if content == PASSED and mark == PAWNS_ONLY:
+        return f"{piece}{attacker}{support}p"
+    if content == PASSED and mark == EMPTY_BARRED:
+        return f"_{min(attacker, 1)}n"
     if content == EMPTY and mark == EMPTY_BARRED or content in ENEMY and mark == ENEMY_BARRED:
         return f"{piece}{min(attacker, 1)}n"
     return f"{piece}{attacker}{support}{'u' if content == EMPTY and mark == UNDOES else 'f'}"
 
 
 TARGETS = sorted({target_code(*state) for state in STATES})
-EMPTY_TARGETS = [code for code in TARGETS if code[0] == "_"]
+EMPTY_TARGETS = [code for code in TARGETS if code[0] in OPEN]
 
 
 def at_risk(piece, attacker, defenders):
@@ -104,6 +112,8 @@ def placement(piece, square):
 
 
 def placement_gain(piece, origin, target):
+    if piece == "C":
+        return CASTLING_BONUS
     return max(0, min(15, 5 + placement(piece, target) - placement(piece, origin))) // 2
 
 
@@ -127,8 +137,9 @@ def piece_reaches(piece, origin, target):
     return piece in "RQ" and is_straight(origin, target) or piece in "BQ" and is_diagonal(origin, target)
 
 
-# the font cannot remember whether a king has moved, so its own player never castles
-CANDIDATES = [(p, o, t) for p in "PNBRQK" for o in SQUARES for t in SQUARES if piece_reaches(p, o, t)]
+# castles by the mark of a king that may play them: where the king goes, where the rook comes from and goes
+CASTLES = {1: [("g1", "h1", "f1")], 2: [("c1", "a1", "d1")], 3: [("g1", "h1", "f1"), ("c1", "a1", "d1")]}
+CANDIDATES = [(p, o, t) for p in "PNBRQK" for o in SQUARES for t in SQUARES if piece_reaches(p, o, t)] + [("C", "e1", t) for t, _, _ in CASTLES[3]]
 
 
 def candidate(piece, origin, target, kind="c"):
@@ -148,7 +159,7 @@ def check_glyphs(square):
 
 
 LEFT = "left"
-RESTORED = [EMPTY, LEFT] + [side + piece for side in "oe" for piece in "PNBRQK"] + ["moved" + piece for piece in "NBRQKP"]
+RESTORED = [EMPTY, LEFT, PASSED, "step"] + [side + piece for side in "oe" for piece in "PNBRFQKG"] + ["moved" + piece for piece in "NBRQKP"]
 
 
 def scratch_glyphs():
@@ -209,6 +220,8 @@ def wake_board(squares_by_content, highlighted_by_content):
 
     lines, rules = [], []
     everything = {square: list(names(square, squares_by_content).items()) + list(names(square, highlighted_by_content).items()) for square in SQUARES}
+    for square, (content, glyph) in REMEMBERED.items():
+        everything[square].append(("passant" if content == "empty" else content[0] + {"R": "F", "K": "G"}[content[1]], glyph))
     for side in "wb":
         wall = f"wall.{side}"
         front = f"side.{side} chk {' '.join([wall] * WALLS_ABOVE)} "
@@ -238,6 +251,8 @@ def wake_board(squares_by_content, highlighted_by_content):
             content = glyph[2:]
             if content in ("empty", "left"):
                 sides.append((glyph, cell(EMPTY, UNDOES if content == "left" else FREE)))
+            elif content == "passant":
+                sides.append((glyph, cell(PASSED)))
             else:
                 pawn = {"w": "PP", "b": "DU"}[side]
                 piece = pawn[content[0] != side] if content[1] == "P" else content[1]
@@ -299,21 +314,43 @@ def attack_maps():
     lines += indirect("find_checks", "@NOT_OWN", rules)
     # in check, only squares that block or capture the single checker stay available
     lines += ["lookup one_checker useExtension { sub chk by chk.one; } one_checker;", "lookup two_checkers useExtension { sub chk by chk.two; } two_checkers;"]
-    checkers = cells(lambda c, m, *_: c in ENEMY and c != "eK" and m == CHECKER)
+    checkers = cells(lambda c, m, *_: c in ENEMY and piece_of(c) != "K" and m == CHECKER)
     lines.append(f"@CHECKERS = {glyph_class(checkers)};")
     lines += lookup("count_checkers", ["  sub chk' lookup two_checkers @CHECKERS @CHECKERS;", "  sub chk' lookup one_checker @CHECKERS;"], ["chk", "@CHECKERS"])
     around_king = {d: "@NO_FLIGHT" for d in [*STRAIGHT, *DIAGONAL]}
     lines += lookup("corner_king", [around("@eK", around_king, "on_line")])
 
     def barrable(c, *_):
-        return not is_own(c) and c != "eK"
+        return not is_own(c) and piece_of(c) != "K"
 
-    lines += restate("bar", barrable, lambda c, m, a, s, z: (c, EMPTY_BARRED if c == EMPTY else ENEMY_BARRED, a, s, z))
+    lines += restate("bar", barrable, lambda c, m, a, s, z: (c, EMPTY_BARRED if c in OPEN else ENEMY_BARRED, a, s, z))
     everything = glyph_class(cells(barrable))
     off_line = glyph_class(cells(lambda c, m, *_: barrable(c) and m != 1))
     lines += lookup("bar_if_checked", [f"  sub chk.two {everything}' lookup bar;", f"  sub chk.one {off_line}' lookup bar;"], ["chk.one", "chk.two"])
     lines += lookup("bar_squares", ["  sub @NOT_OWN' lookup bar_if_checked;"])
-    return lines
+
+    # taking in passing empties two squares of a rank at once, and may take the pawn that gives check
+    lines += restate("forget_passed", lambda c, *_: c == PASSED, lambda c, m, a, s, z: (EMPTY, m if m < 4 else 0, a, s, z))
+    lines += restate("pawns_only", lambda c, *_: c == PASSED, lambda c, m, a, s, z: (c, PAWNS_ONLY, a, s, z))
+    rules = []
+    for below, own, enemy in ((STRIDE, "@oP", "@eP"), (-STRIDE, "@oD", "@eU")):
+        for side in (1, -1):
+            low, high = sorted((below, below + side))
+            for left in range(1, 6):
+                for right in range(1, 7 - left):
+                    empties = {d: "@OPEN" for d in [*range(low - left + 1, low), *range(high + 1, high + right)]}
+                    for ends in (("@oK", "[@eR @eQ]"), ("[@eR @eQ]", "@oK")):
+                        known = {**empties, below: enemy, below + side: own, low - left: ends[0], high + right: ends[1]}
+                        rules.append(around("@PASSED", known, "forget_passed"))
+        rules.append(around("@PASSED", {below: "@CHECKING_PAWN"}, "pawns_only"))
+    lines += indirect("check_passant", "@PASSED", rules)
+
+    for mark in CASTLES:
+        lines += restate(f"castles_{mark}", lambda c, *_: c == "oG", lambda c, m, a, s, z, mark=mark: (c, mark, a, s, z))
+    kingside = {1: "@SAFE", 2: "@SAFE", 3: "@UNMOVED_ROOK"}
+    queenside = {-1: "@SAFE", -2: "@SAFE", -3: "@OPEN", -4: "@UNMOVED_ROOK"}
+    rules = [around("@UNMOVED_KING", known, f"castles_{mark}") for mark, known in ((3, {**kingside, **queenside}), (1, kingside), (2, queenside))]
+    return lines + lookup("find_castles", rules)
 
 
 def list_candidates():
@@ -328,7 +365,7 @@ def list_candidates():
         rules += [f"  sub {slot}{before} j' lookup {slot}_{after};" for before, after in zip(order, order[1:])]
     lines += lookup("number_square", rules, ["side.w", "side.b", "@J", "j"])
     flipped = {3: 4, 4: 3}
-    lines += restate("flip_pin", lambda c, m, *_: is_own(c) and m in flipped, lambda c, m, *rest: (c, flipped[m], *rest))
+    lines += restate("flip_pin", lambda c, m, *_: is_own(c) and c != "oG" and m in flipped, lambda c, m, *rest: (c, flipped[m], *rest))
     lines += lookup("flip_pins", ["  sub @PINNED' lookup flip_pin @JB;"])
     lines += lookup("copy_number", [f"  sub @Q_{square} i' lookup i_{square};" for square in SQUARES])
 
@@ -349,7 +386,12 @@ def list_candidates():
                     expansions.append(f"  sub i{origin} by {expansion};")
             if expansions:
                 lines += lookup(f"moves_{piece}{pin}", expansions)
-                rules.append(f"  sub {glyph_class(cells(lambda c, m, *_: c in OWN and piece_of(c) == piece and m == pin))} @Q @I' lookup moves_{piece}{pin};")
+                rules.append(f"  sub {glyph_class(cells(lambda c, m, *_: c in OWN and c != 'oG' and piece_of(c) == piece and m == pin))} @Q @I' lookup moves_{piece}{pin};")
+    steps = [("K", "e1", t) for t in SQUARES if is_king_step("e1", t)]
+    for mark in range(5):
+        moves = steps + [("C", "e1", king_to) for king_to, _, _ in CASTLES.get(mark, [])]
+        lines += lookup(f"moves_G{mark}", [f"  sub ie1 by {' '.join(f'{candidate(*c)} {candidate(*c, kind='k')}' for c in moves)};"])
+        rules.append(f"  sub {glyph_class(cells(lambda c, m, *_: c == 'oG' and m == mark))} @Q @I' lookup moves_G{mark};")
     for z in (1, 2, 3):
         lines += swap(f"check_square_{z}", [(f"i{square}", f"z{square}{z}") for square in SQUARES])
         rules.append(f"  sub {glyph_class(cells(lambda c, m, a, s, check: check == z))} @Q @I' lookup check_square_{z};")
@@ -357,7 +399,7 @@ def list_candidates():
     lines += indirect("expand", "@I", rules + ["  sub @I' lookup erase_slot;"])
 
     plain = [f"z{square}{z}" for square in SQUARES for z in (1, 2, 3)]
-    lines.append(f"@CORNERED = {glyph_class(cells(lambda c, m, *_: c == 'eK' and m == CORNERED))};")
+    lines.append(f"@CORNERED = {glyph_class(cells(lambda c, m, *_: c in ('eK', 'eG') and m == CORNERED))};")
     lines += swap("cornered_check", [(name, name + "m") for name in plain])
     plain = glyph_class(plain)
     lines += lookup(
@@ -385,7 +427,7 @@ SEEN_ORDER = {"w": SQUARES, "b": sorted(SQUARES, key=lambda square: (square[1], 
 
 def move_kind(piece, origin, target):
     if piece != "P":
-        return "N" if piece == "B" else piece
+        return {"B": "N", "C": "K"}.get(piece, piece)
     kind = "push" if origin[0] == target[0] else "take"
     return kind + ("Q" if target[1] == "8" else "")
 
@@ -399,8 +441,10 @@ def landing(kind, code):
     if kind == "K":
         if attacker:
             return None
-    elif last == "n" or kind.startswith("push") and victim != "_" or kind.startswith("take") and victim == "_":
+    elif last == "n" or last == "p" and kind != "take" or kind.startswith("push") and victim not in OPEN or kind.startswith("take") and victim == "_":
         return None
+    if victim == PASSED and kind != "take":
+        victim = EMPTY
     promotes = kind in ("pushQ", "takeQ")
     piece = "Q" if promotes else "P" if len(kind) > 1 else kind
     risk = at_risk(piece, attacker, support - (0 if kind.startswith("push") else 1))
@@ -434,7 +478,7 @@ def score_candidates():
             if False in directions:
                 rules.append(f"  ignore sub {' '.join(between[::-1])} @OWN_{origin} {glyph}';")
             rules.append(f"  sub {glyph}' lookup drop;")
-        on_line = sorted({s for o, t in moves for s in (o, t)}, key=SQUARES.index)
+        on_line = sorted({s for o, t in moves for s in (o, t, *path_between(o, t))}, key=SQUARES.index)
         lines += lookup(path_lookup[line], rules, [f"@Q_{square}" for square in on_line])
 
     by_kind = {}
@@ -481,7 +525,13 @@ def score_candidates():
     lines += lookup("improve", [f"  sub @SCORE' lookup add_{n} {glyph_class(group)};" for n, group in better.items() if n])
     # neighbours first: the full comparison pays to skip every move dropped since the best one
     for name, between, seen in (("beat_neighbour", "@K ", None), ("beat_best", "", ["@SCORE"])):
-        rules = [f"  sub {glyph_class(scores(low=n))} {between}{glyph_class(scores(n, n + 1))}' lookup drop;" for n in range(SCORE_LOW, SCORE_HIGH)]
+        rules = []
+        for low in range(SCORE_LOW, SCORE_HIGH, SCORE_BUCKET):
+            high = min(low + SCORE_BUCKET, SCORE_HIGH)
+            if high < SCORE_HIGH:
+                rules += [f"  sub {glyph_class(scores(low=high))} {between}{glyph_class(scores(low, high))}' lookup drop;", "  subtable;"]
+            rules += [f"  sub {glyph_class(scores(m, m + 1))} {between}{glyph_class(scores(n, n + 1))}' lookup drop;" for n in range(low, high) for m in reversed(range(n, high))]
+            rules.append("  subtable;")
         lines += indirect(name, "@SCORE", rules, seen)
 
     groups, checking = {}, {}
@@ -505,21 +555,36 @@ def play_reply(squares_by_content, highlighted_by_content):
     lines += lookup("choose_last", ["  sub @K' lookup erase_key @K;", "  sub @K @TURNS think' lookup reply;", "  sub think' lookup give_up;"], ["@K"])
     lines += lookup("choose", ["  sub @K' lookup choose_last;", "  sub @TURNS think' lookup choose_last;"])
 
-    simple = {code: code if code[0] == "o" else EMPTY if code[0] == EMPTY else "e" + code[0] for code in TARGETS}
+    simple = {code: code if code[0] == "o" else code[0] if code[0] in OPEN else "e" + code[0] for code in TARGETS}
     lines += swap("simplify", [(f"q{square}{code}", f"r{square}{simple[code]}") for square in SQUARES for code in TARGETS])
 
     def beside(key, square, change):
         return [f"  sub {key} {square}' lookup {change};", f"  sub {square}' lookup {change} {key};"]
 
-    own, rest = ["o" + p for p in "PNBRQK"], [EMPTY] + ["e" + p for p in "PNBRQK"]
+    own, rest = ["o" + p for p in "PNBRFQKG"], OPEN + ["e" + p for p in "PNBRFQKG"]
     leaving, arriving = [], []
     lines += swap("leave", [(f"r{square}{content}", f"r{square}{LEFT}") for square in SQUARES for content in own])
     for piece in "PNBRQK":
         lines += swap(f"arrive_{piece}", [(f"r{square}{content}", f"r{square}moved{piece}") for square in SQUARES for content in rest])
+    lines += swap("vanish", [(f"r{square}{content}", f"r{square}{EMPTY}") for square in SQUARES for content in ("oF", "eP")])
+    lines += swap("rook_hops", [(f"r{square}{EMPTY}", f"r{square}oR") for square in SQUARES])
+    lines += swap("step_over", [(f"r{square}{EMPTY}", f"r{square}step") for square in SQUARES])
+    for king_to, rook_from, rook_to in CASTLES[3]:
+        key = candidate("C", "e1", king_to, "k")
+        leaving += beside(key, f"r{rook_from}oF", "vanish")
+        arriving += beside(key, f"r{rook_to}{EMPTY}", "rook_hops")
+    taking = []
+    for file in FILES:
+        arriving += beside(candidate("P", f"{file}2", f"{file}4", "k"), f"r{file}3{EMPTY}", "step_over")
+        key = glyph_class(candidate(*c, "k") for c in CANDIDATES if c[0] == "P" and c[2] == f"{file}6" and c[1][0] != file)
+        passed, taken = f"r{file}6{PASSED}", f"r{file}5eP"
+        taking += [f"  sub {passed} {key} {taken}' lookup vanish;", f"  sub {passed} {taken}' lookup vanish {key};"]
+        taking += [f"  sub {taken}' lookup vanish {key} {passed};", f"  sub {key} {taken}' lookup vanish {passed};"]
+    lines += indirect("take_passed", glyph_class(f"r{file}5eP" for file in FILES), taking, ["@K", *(f"r{file}6{PASSED}" for file in FILES)])
     for square in SQUARES:
         leaving += beside(glyph_class(candidate(*c, "k") for c in CANDIDATES if c[1] == square), glyph_class(f"r{square}{c}" for c in own), "leave")
         for piece in "PNBRQK":
-            keys = [candidate(*c, "k") for c in CANDIDATES if c[2] == square and piece == ("Q" if move_kind(*c).endswith("Q") else c[0])]
+            keys = [candidate(*c, "k") for c in CANDIDATES if c[2] == square and piece == ("Q" if move_kind(*c).endswith("Q") else "K" if c[0] == "C" else c[0])]
             if keys:
                 arriving += beside(glyph_class(keys), glyph_class(f"r{square}{c}" for c in rest), f"arrive_{piece}")
     lines += indirect("leave_square", glyph_class(f"r{square}{c}" for square in SQUARES for c in own), leaving, ["@K"])
@@ -534,6 +599,9 @@ def play_reply(squares_by_content, highlighted_by_content):
         for square in SQUARES:
             real = square if side == "w" else f"{square[0]}{9 - int(square[1])}"
             back = {content: plain[real, name] for content, name in names.items()}
+            remembered, unmoved = REMEMBERED.get(real, ("", ""))
+            back.update({PASSED: plain[real, "empty"], "step": unmoved if remembered == "empty" else plain[real, "empty"]})
+            back.update({own + "FG"[king]: unmoved if remembered == who + "RK"[king] else plain[real, who + "RK"[king]] for own, who in (("o", side), ("e", other)) for king in (0, 1)})
             back.update({LEFT: highlighted[real, "empty"], **{"moved" + p: highlighted[real, side + p] for p in "PNBRQK"}})
             rules += [f"  sub r{square}{content} by {glyph} side.{side};" for content, glyph in back.items()]
         lines += lookup(f"restore_{side}", rules)
@@ -556,15 +624,16 @@ def play_reply(squares_by_content, highlighted_by_content):
 PLAY_STEPS = ["lay", "play"]
 THINK_STEPS = [
     *["wake", "take_sides", "find_attacker", "support_slides", *(f"support_knight_{n}" for n in range(8)), "find_king_lines", "find_checks"],
-    *["count_checkers", "corner_king", "bar_squares", "add_slots", "number_square", "flip_pins", "describe_target", "copy_number"],
+    *["count_checkers", "corner_king", "bar_squares", "check_passant", "find_castles", "add_slots", "number_square", "flip_pins", "describe_target", "copy_number"],
     *["expand", "note_cornered", "trim", "clear_paths", "tidy_paths", "land_moves", "tidy_moves", "add_checks", "rescue"],
-    *["improve", "beat_neighbour", "tidy_neighbours", "beat_best", "tidy_scores", "choose", "simplify", "leave_square", "reach_square", "forget", "restore", "pass_turn", "finish"],
+    *["improve", "beat_neighbour", "tidy_neighbours", "beat_best", "tidy_scores", "choose", "simplify", "take_passed", "leave_square", "reach_square", "forget", "restore", "pass_turn", "finish"],
 ]
 ROUND = PLAY_STEPS + THINK_STEPS
+LAST_STEPS = ["turn_board"]
 
 
 def repeat_round(gsub):
-    """Run the round, listed once at the end of the feature, MAX_REPLIES times and then play the last reply.
+    """Run the round, listed once near the end of the feature, MAX_REPLIES times, then play the last reply and finish up.
 
     Every repeat is an entry in the lookup list that points at the same lookup, so it costs four bytes a step.
     """
@@ -575,8 +644,8 @@ def repeat_round(gsub):
     tag, feature = struct.unpack_from(">4sH", gsub, features + 2)
     [index_count] = struct.unpack_from(">H", gsub, features + feature + 2)
     indices = struct.unpack_from(f">{index_count}H", gsub, features + feature + 4)
-    before, steps = indices[: -len(ROUND)], indices[-len(ROUND) :]
-    repeated = steps * MAX_REPLIES + steps[: len(PLAY_STEPS)]
+    before, steps, last = indices[: -len(ROUND + LAST_STEPS)], indices[-len(ROUND + LAST_STEPS) : -len(LAST_STEPS)], indices[-len(LAST_STEPS) :]
+    repeated = steps * MAX_REPLIES + steps[: len(PLAY_STEPS)] + last
     indices = [*before, *range(len(offsets), len(offsets) + len(repeated))]
     feature_list = struct.pack(f">H4sHHH{len(indices)}H", 1, tag, 8, 0, len(indices), *indices)
     lookup_list_size = 2 + 2 * (len(offsets) + len(repeated))
@@ -591,15 +660,20 @@ def engine_classes():
     lines = [f"table GDEF {{ GlyphClassDef , , {glyph_class(scratch_glyphs())}, ; }} GDEF;"]
     lines.append(f"@SQUARE = {glyph_class(cells(lambda *_: True))};")
     lines.append("@CELL = [@SQUARE wall.w wall.b];")
-    for piece in OWN + ENEMY:
-        lines.append(f"@{piece} = {glyph_class(cells(lambda c, *_: c == piece))};")
-    lines.append(f"@OPEN = {glyph_class(cells(lambda c, *_: c == EMPTY))};")
+    for piece in sorted({*OWN, *ENEMY} - {"oF", "oG", "eF", "eG"}):
+        lines.append(f"@{piece} = {glyph_class(cells(lambda c, *_: c == piece or c[0] == piece[0] and c[-1] in 'FG' and piece_of(c) == piece[1]))};")
+    lines.append(f"@OPEN = {glyph_class(cells(lambda c, *_: c in OPEN))};")
+    lines.append(f"@SAFE = {glyph_class(cells(lambda c, m, a, *_: c in OPEN and not a))};")
+    lines.append(f"@PASSED = {glyph_class(cells(lambda c, *_: c == PASSED))};")
+    lines.append(f"@CHECKING_PAWN = {glyph_class(cells(lambda c, m, *_: c in ('eP', 'eU') and m == CHECKER))};")
+    lines.append(f"@UNMOVED_ROOK = {glyph_class(cells(lambda c, *_: c == 'oF'))};")
+    lines.append(f"@UNMOVED_KING = {glyph_class(cells(lambda c, m, a, *_: c == 'oG' and not a))};")
     lines.append("@OPEN_TO_ENEMY = [@OPEN @oK];")
     lines.append(f"@NOT_OWN = {glyph_class(cells(lambda c, *_: not is_own(c)))};")
-    lines.append(f"@PINNED = {glyph_class(cells(lambda c, m, *_: is_own(c) and m > 2))};")
+    lines.append(f"@PINNED = {glyph_class(cells(lambda c, m, *_: is_own(c) and c != 'oG' and m > 2))};")
     lines.append(f"@ATTACKED = {glyph_class(cells(lambda c, m, a, *_: a))};")
-    lines.append(f"@OPEN_ATTACKED = {glyph_class(cells(lambda c, m, a, *_: a and c == EMPTY))};")
-    lines.append(f"@PINNABLE_ATTACKED = {glyph_class(cells(lambda c, m, a, *_: a and is_own(c) and c != 'oK'))};")
+    lines.append(f"@OPEN_ATTACKED = {glyph_class(cells(lambda c, m, a, *_: a and c in OPEN))};")
+    lines.append(f"@PINNABLE_ATTACKED = {glyph_class(cells(lambda c, m, a, *_: a and is_own(c) and piece_of(c) != 'K'))};")
     lines.append(f"@NO_FLIGHT = {glyph_class(cells(lambda c, m, a, s, z: s or c in ENEMY) + WALLS)};")
     lines.append(f"@WILD = [@ANY turn.start {' '.join(FRONT + WALLS + WOKEN['w'] + WOKEN['b'])}];")
     for square in SQUARES:
