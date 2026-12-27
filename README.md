@@ -74,6 +74,8 @@ Stockfish has no rated setting below 1320, so the two weaker opponents were rate
 
 ## Run it
 
+Needs Python 3.12 or newer.
+
 ```
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
