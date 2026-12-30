@@ -1,5 +1,7 @@
 # ChessFont
 
+[![CI](https://github.com/ripasso/chessfont/actions/workflows/ci.yml/badge.svg)](https://github.com/ripasso/chessfont/actions/workflows/ci.yml)
+
 ![Typing moves in ChessFont: the engine inside the font answers each ?, first in a text box in a Mac app, then on the website](media/demo.gif)
 
 **[Play it in your browser](https://ripasso.github.io/chessfont/)**, or [download the font](chess.ttf) and use it in your own apps.
@@ -71,6 +73,8 @@ Stockfish has no rated setting below 1320, so the two weaker opponents were rate
 ```
 
 ## Run it
+
+Needs Python 3.12 or newer.
 
 ```
 python3 -m venv .venv
